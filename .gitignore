@@ -1,0 +1,5 @@
+.venv/
+
+# our own generated files
+plots/
+lessons/
