@@ -1,6 +1,7 @@
 """Plots we draw again and again."""
 
 import lightkurve as lk
+import numpy as np
 from lightkurve.periodogram import BoxLeastSquaresPeriodogram
 from matplotlib.axes import Axes
 
@@ -31,4 +32,26 @@ def plot_periodogram(ax: Axes, pg: BoxLeastSquaresPeriodogram, period: float, ti
     ax.set_xlabel("Period [days]")
     ax.set_ylabel("BLS power")
     ax.legend(loc="upper left")
+    ax.set_title(title)
+
+
+def plot_recovery(
+    ax: Axes,
+    fractions: np.ndarray,
+    snr: np.ndarray,
+    periods: list[float],
+    radii_earth: list[float],
+    title: str,
+) -> None:
+    """A grid of recovery fractions (radius against period), with the expected SNR in each cell."""
+    ax.imshow(fractions, origin="lower", cmap="viridis", vmin=0, vmax=1, aspect="auto")
+    for i in range(len(radii_earth)):
+        for j in range(len(periods)):
+            colour = "black" if fractions[i, j] > 0.5 else "white"
+            text = f"{fractions[i, j]:.0%}\nSNR {snr[i, j]:.0f}"
+            ax.text(j, i, text, ha="center", va="center", color=colour, fontsize=9)
+    ax.set_xticks(range(len(periods)), labels=[f"{p:g}" for p in periods])
+    ax.set_yticks(range(len(radii_earth)), labels=[f"{r:g}" for r in radii_earth])
+    ax.set_xlabel("Period [days]")
+    ax.set_ylabel("Planet radius [Earth radii]")
     ax.set_title(title)

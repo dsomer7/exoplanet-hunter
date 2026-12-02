@@ -1,50 +1,49 @@
 from pathlib import Path
 
-import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 
 from exohunter.clean import clean, flatten
 from exohunter.data import load_lightcurve
-from exohunter.measure import transit_depth
-from exohunter.planets import PI_MEN_C
-from exohunter.plots import plot_folded, plot_periodogram
-from exohunter.search import bls_search
+from exohunter.plots import plot_recovery
+from exohunter.recovery import (
+    EARTH_IN_SUN_RADII,
+    expected_snr,
+    injection_recovery,
+    sun_like_duration,
+)
+
+# Two stars TESS watched in sector 1 that have no known planets.
+SUN_LIKE = ("TIC 149347948", "a Sun-like star, TESS magnitude 10.2")
+BRIGHT = ("TIC 237334931", "a bright star, TESS magnitude 6.6")
+
+PERIODS = [1, 2, 4, 8, 12]  # days
+RADII = [1, 1.5, 2, 3, 4, 6]  # Earth radii
 
 
 def main() -> None:
-    lc = load_lightcurve("Pi Mensae", sector=1).remove_nans().normalize()
+    runs = [(SUN_LIKE, 0.5), (SUN_LIKE, 1.0), (BRIGHT, 1.0)]
+    fig, axes = plt.subplots(1, 3, figsize=(20, 6.5))
 
-    # A blind search: we don't know where the transits are, so nothing is masked.
-    flat = clean(flatten(lc, window_days=0.5)[0])
-    candidate, pg = bls_search(flat)
-    shortest, longest = pg.period[0].value, pg.period[-1].value
-    print(f"tried {len(pg.period)} periods from {shortest:.2f} to {longest:.2f} days")
-    print(f"best: period {candidate.period:.5f} d, transit at {candidate.transit_time:.4f}")
-    print(f"      duration {candidate.duration * 24:.1f} h, depth {candidate.depth * 1e6:.0f} ppm")
-    print(f"      SNR {candidate.snr:.1f}")
-    print(f"archive: period {PI_MEN_C.period:.5f} d, transit at {PI_MEN_C.transit_time:.4f}")
+    for ax, ((star, description), window) in zip(axes, runs):
+        lc = load_lightcurve(star, sector=1).remove_nans().normalize()
+        star_radius = lc.meta["RADIUS"]
+        noise = np.std(clean(flatten(lc, window_days=window)[0]).flux.value)
+        print(f"{star}, {description}: radius {star_radius:.2f} R_sun, noise {noise * 1e6:.0f} ppm")
+        print(f"flattening window {window} days:")
 
-    # Now that we know where the transits are, flatten again with them masked.
-    mask = lc.create_transit_mask(
-        period=candidate.period,
-        transit_time=candidate.transit_time,
-        duration=1.5 * candidate.duration,
-    )
-    flat = clean(flatten(lc, window_days=0.5, mask=mask)[0])
-    folded = flat.fold(period=candidate.period, epoch_time=candidate.transit_time)
-    depth = transit_depth(folded, transit_time=0.0, duration=candidate.duration)
-    radius = (np.sqrt(depth) * lc.meta["RADIUS"] * u.R_sun).to(u.R_earth)
-    print(f"after re-flattening: depth {depth * 1e6:.0f} ppm, radius {radius:.2f}")
+        fractions = injection_recovery(lc, PERIODS, RADII, star_radius, window_days=window)
 
-    fig, axes = plt.subplot_mosaic([["pg"], ["folded"]], figsize=(12, 9))
-    plot_periodogram(axes["pg"], pg, candidate.period, "BLS periodogram, Pi Mensae, sector 1")
-    title = f"Folded at the period BLS found: {candidate.period:.5f} days"
-    plot_folded(axes["folded"], folded, title)
-    axes["folded"].set_xlim(-8, 8)
-    axes["folded"].set_ylim(0.9990, 1.0006)
+        snr = np.zeros_like(fractions)
+        for i, radius in enumerate(RADII):
+            depth = (radius * EARTH_IN_SUN_RADII / star_radius) ** 2
+            for j, period in enumerate(PERIODS):
+                snr[i, j] = expected_snr(depth, noise, len(lc), period, sun_like_duration(period))
 
+        plot_recovery(ax, fractions, snr, PERIODS, RADII, f"{description}\n{window}-day window")
+
+    fig.suptitle("Fake planets found by a blind search (3 tries each), TESS sector 1")
     fig.tight_layout()
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/06-pimen-bls.png", dpi=150)
-    print("Saved plots/06-pimen-bls.png")
+    fig.savefig("plots/07-injection-recovery.png", dpi=150)
+    print("Saved plots/07-injection-recovery.png")
