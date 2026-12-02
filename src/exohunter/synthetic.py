@@ -24,4 +24,4 @@ def fake_lightcurve(
     since_transit = (time - t0 + period / 2) % period - period / 2
     flux[np.abs(since_transit) < duration / 2] -= depth
     
-    return lk.LightCurve(time=time, flux=flux)
+    return lk.LightCurve(time=time, flux=flux, flux_err=np.full(time.size, noise))
