@@ -36,3 +36,12 @@ TOI_837_B = KnownPlanet(
     duration=1.983 / 24,
     radius_earth=9.17,
 )
+
+PI_MEN_C = KnownPlanet(
+    name="pi Men c",
+    star="Pi Mensae",
+    period=6.267823,
+    transit_time=2458325.50410 - BTJD_OFFSET,
+    duration=2.969 / 24,
+    radius_earth=2.11,
+)
