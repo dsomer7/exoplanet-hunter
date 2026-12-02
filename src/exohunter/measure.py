@@ -49,3 +49,13 @@ def timing_residuals(transit_times: np.ndarray, period: float, t0: float) -> np.
     compared with a strictly periodic orbit."""
     epochs = np.round((transit_times - t0) / period)
     return (transit_times - (t0 + epochs * period)) * 24 * 60
+
+
+def predicted_transits(lc: lk.LightCurve, period: float, transit_time: float) -> np.ndarray:
+    """Middle times of a known planet's transits that fall where the light curve has data"""
+    time = lc.time.value
+    first = np.ceil((time[0] - transit_time) / period)
+    last = np.floor((time[-1] - transit_time) / period)
+    times = transit_time + np.arange(first, last + 1) * period
+    has_data = np.array([np.min(np.abs(time - t)) < 0.01 for t in times], dtype=bool)
+    return times[has_data]

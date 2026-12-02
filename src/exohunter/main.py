@@ -1,64 +1,60 @@
 from pathlib import Path
 
-import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 
-from exohunter.clean import clean
+from exohunter.clean import clean, flatten
 from exohunter.data import load_lightcurve
-from exohunter.measure import find_dips, fit_ephemeris, timing_residuals, transit_depth
-from exohunter.planets import WASP_121_B
+from exohunter.measure import predicted_transits, transit_depth
+from exohunter.planets import TOI_837_B
 
 
 def main() -> None:
-    lc = clean(load_lightcurve("WASP-121", sector=7))
+    planet = TOI_837_B
+    lc = load_lightcurve(planet.star, sector=10).remove_nans().normalize()
 
-    dips = find_dips(lc, threshold=0.008)
-    print(f"found {len(dips)} dips:")
-    print(np.round(dips, 3))
+    transits = predicted_transits(lc, planet.period, planet.transit_time)
+    print(f"transits expected at {np.round(transits, 3)}")
 
-    period, t0 = fit_ephemeris(dips)
-    o_minus_c = timing_residuals(dips, period, t0)
-    good = np.abs(o_minus_c) < 5
-    print(f"first fit: period {period:.5f} days; rejecting dips at {np.round(dips[~good], 3)}")
+    mask = lc.create_transit_mask(
+        period=planet.period, transit_time=planet.transit_time, duration=1.5 * planet.duration
+    )
+    flat, trend = flatten(lc, window_days=0.5, mask=mask)
+    flat = clean(flat)
 
-    period, t0 = fit_ephemeris(dips[good])
-    o_minus_c = timing_residuals(dips, period, t0)
-    print(f"period: {period:.5f} days (archive: {WASP_121_B.period:.5f})")
+    versions = {
+        "lightkurve's default window (101 measurements = 3.4 h)": clean(lc.flatten()),
+        "0.5-day window": clean(flatten(lc, window_days=0.5)[0]),
+        "0.5-day window, transits masked": flat,
+    }
+    for label, version in versions.items():
+        depths = [transit_depth(version, tt, planet.duration) for tt in transits]
+        print(f"{label}: depths {np.round(np.array(depths) * 100, 3)}%")
+    before, after = np.std(lc.flux.value), np.std(flat.flux.value)
+    print(f"scatter before: {before * 1e6:.0f} ppm, after: {after * 1e6:.0f} ppm")
 
-    duration = 0.12  # days, read off the zoomed-in plot
-    depths = np.array([transit_depth(lc, t, duration) for t in dips[good]])
-    depth = np.median(depths)
-    print(f"depth: {depth * 100:.2f}% (scatter between transits: {depths.std() * 100:.2f}%)")
+    fig, axes = plt.subplot_mosaic(
+        [["raw", "raw", "raw"], ["flat", "flat", "flat"], ["a", "b", "c"]], figsize=(13, 11)
+    )
+    lc.scatter(ax=axes["raw"], label=None)
+    trend.plot(ax=axes["raw"], color="red", linewidth=1.5, label="trend")
+    axes["raw"].set_title("Normalised light curve and the trend fitted to it")
+    flat.scatter(ax=axes["flat"], label=None)
+    axes["flat"].set_title("Flattened: divided by the trend")
+    for name in ("raw", "flat"):
+        for tt in transits:
+            axes[name].axvline(tt, color="green", alpha=0.2, linewidth=5, zorder=0)
 
-    star_radius = lc.meta["RADIUS"] * u.R_sun
-    planet_radius = np.sqrt(depth) * star_radius
-    print(f"star radius: {star_radius:.2f}")
-    print(f"planet radius: {planet_radius.to(u.R_jup):.2f} = {planet_radius.to(u.R_earth):.1f}")
-    print(f"(archive: {(WASP_121_B.radius_earth * u.R_earth).to(u.R_jup):.2f})")
+    for name, (label, version) in zip("abc", versions.items()):
+        zoom = version.truncate(transits[0] - 0.3, transits[0] + 0.3)
+        hours = (zoom.time.value - transits[0]) * 24
+        axes[name].plot(hours, zoom.flux.value, ".", markersize=3)
+        axes[name].set_ylim(0.993, 1.004)
+        axes[name].set_xlabel("Hours from the middle of the transit")
+        axes[name].set_title(label, fontsize=9)
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
-
-    t = dips[4]
-    lc.truncate(t - 0.25, t + 0.25).scatter(ax=axes[0], label=None)
-    axes[0].axhline(1, color="grey")
-    axes[0].axhline(1 - depth, color="red", label=f"depth {depth * 100:.2f}%")
-    axes[0].axvline(t - duration / 2, color="orange", linestyle="--", label="duration")
-    axes[0].axvline(t + duration / 2, color="orange", linestyle="--")
-    axes[0].legend(loc="lower left")
-    axes[0].set_title("One transit")
-
-    epochs = np.round((dips - t0) / period)
-    axes[1].plot(epochs[good], o_minus_c[good], "o", label="used")
-    axes[1].plot(epochs[~good], o_minus_c[~good], "o", color="red", label="rejected")
-    axes[1].axhline(0, color="grey")
-    axes[1].legend()
-    axes[1].set_xlabel("Transit number")
-    axes[1].set_ylabel("Observed - calculated [minutes]")
-    axes[1].set_title(f"Transit times vs. a period of {period:.5f} days")
-
-    fig.suptitle("WASP-121 b, TESS sector 7")
+    fig.suptitle(f"{planet.name}, TESS sector 10")
     fig.tight_layout()
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/03-wasp121-measure.png", dpi=150)
-    print("Saved plots/03-wasp121-measure.png")
+    fig.savefig("plots/04-toi837-flatten.png", dpi=150)
+    print("Saved plots/04-toi837-flatten.png")

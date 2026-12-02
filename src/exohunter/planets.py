@@ -27,3 +27,12 @@ WASP_121_B = KnownPlanet(
     duration=2.9053 / 24,
     radius_earth=19.53,
 )
+
+TOI_837_B = KnownPlanet(
+    name="TOI-837 b",
+    star="TOI-837",
+    period=8.3249113,
+    transit_time=2459356.81398 - BTJD_OFFSET,
+    duration=1.983 / 24,
+    radius_earth=9.17,
+)
