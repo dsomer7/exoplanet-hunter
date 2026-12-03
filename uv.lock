@@ -606,6 +606,7 @@ name = "exohunter"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "astroquery" },
     { name = "lightkurve" },
     { name = "matplotlib" },
 ]
@@ -617,6 +618,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "astroquery", specifier = ">=0.4.12" },
     { name = "lightkurve", specifier = ">=2.6.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
 ]

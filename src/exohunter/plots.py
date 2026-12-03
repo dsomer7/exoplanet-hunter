@@ -6,6 +6,7 @@ from lightkurve.periodogram import BoxLeastSquaresPeriodogram
 from matplotlib.axes import Axes
 
 from exohunter.search import Candidate
+from exohunter.pixels import Neighbour
 
 
 def plot_folded(ax: Axes, folded: lk.FoldedLightCurve, title: str, bin_minutes: float = 20) -> None:
@@ -130,4 +131,21 @@ def plot_secondary(ax: Axes, flat: lk.LightCurve, candidate: Candidate, limit: f
     ax.set_xlabel("Hours from half an orbit after the transit")
     ax.set_ylabel("Normalized flux")
     ax.legend(loc="lower left")
+    ax.set_title(title)
+    
+    
+def plot_pixels(ax: Axes, image: np.ndarray, tpf: lk.TessTargetPixelFile, stars: list[Neighbour],
+                source: tuple[float, float] | None, title: str) -> None:
+    """A pixel image with the pipeline's aperture (white), catalogue stars (red circles, bigger
+    for brighter) and, if given, where the dip comes from (yellow cross)."""
+    ax.imshow(image, origin="lower", cmap="viridis")
+    ax.contour(tpf.pipeline_mask, levels=[0.5], colors="white", linewidths=1)
+    for star in stars:
+        ax.scatter(star.x, star.y, s=12 * (17 - star.tess_mag), facecolor="none", edgecolor="red")
+    if source is not None:
+        ax.plot(*source, "x", color="yellow", markersize=12, markeredgewidth=2)
+    ax.set_xlim(-0.5, image.shape[1] - 0.5)
+    ax.set_ylim(-0.5, image.shape[0] - 0.5)
+    ax.set_xlabel("Pixel column")
+    ax.set_ylabel("Pixel row")
     ax.set_title(title)

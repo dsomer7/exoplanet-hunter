@@ -32,6 +32,24 @@ def load_lightcurve(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk
     return lk.read(path)
 
 
+def load_pixels(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk.TessTargetPixelFile:
+    """The TESS 2-minute target pixel file of 'target' in 'sector', downloaded on first use."""
+    path = cache_path(target, sector, cache_dir).with_suffix(".tp.fits")
+    if not path.exists():
+        results = lk.search_targetpixelfile(
+            target, mission="TESS", author="SPOC", exptime=120, sector=sector
+        )
+        if len(results) == 0:
+            raise LookupError(f"no TESS 2-minute pixel file of {target!r} in sector {sector}")
+        
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            downloaded = results[0].download(download_dir=tmp)
+            shutil.copy(downloaded.path, path)
+            
+    return lk.read(path)
+
+
 def load_sectors(target: str, sectors: list[int], cache_dir: Path = CACHE_DIR) -> lk.LightCurve:
     """Several sectos of 'target', each normalised on its own, stitched into one light curve"""
     lcs = [load_lightcurve(target, sector, cache_dir).remove_nans() for sector in sectors]
