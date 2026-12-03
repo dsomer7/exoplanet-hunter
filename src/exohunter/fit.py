@@ -102,6 +102,9 @@ def fit_transit(flat: lk.LightCurve, candidate: Candidate, star_density: float |
     start = [candidate.transit_time, candidate.period, k0, a0, 0.3, 0.36, 0.3]
     lower = [candidate.transit_time - candidate.duration / 2, candidate.period * 0.99, 0.001, 1.5, -1.5, 0, 0]
     upper = [candidate.transit_time + candidate.duration / 2, candidate.period * 1.01, 0.5, 1000, 1.5, 1, 1]
+    # BLS's box can imply an orbit no planet could have (a/R below 1.5: inside the star, nearly);
+    # least_squares refuses to start outside its bounds, so start at the nearest allowed value.
+    start = np.clip(start, lower, upper)
     
     def residuals(p):
         if abs(p[4]) >= p[3]:   # impact parameter beyond the orbit: no transit

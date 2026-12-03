@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import sys
 import time
 from dataclasses import replace
@@ -11,6 +12,7 @@ from exohunter.config import load_settings
 from exohunter.data import MISSIONS, available_sectors
 from exohunter.pipeline import analyse
 from exohunter.report import summary, write_report
+from exohunter.survey import read_table, survey
 
 
 def parse_sectors(text: str) -> list[int] | None:
@@ -43,6 +45,14 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--min-snr", type=float, metavar="SNR")
     search.add_argument("--max-period", type=float, metavar="DAYS")
 
+    many = commands.add_parser("survey", help="search many stars in one TESS sector")
+    many.add_argument("sector", type=int)
+    many.add_argument("--stars", type=int, default=100, help="how many, picked at random (default: 100)")
+    many.add_argument("--seed", type=int, default=0, help="which random pick (default: 0)")
+    many.add_argument("--workers", type=int, default=os.cpu_count(), help="searches at once (default: one per CPU)")
+    many.add_argument("--table", type=Path, metavar="CSV", help="default: results/sector-NN.csv")
+    many.add_argument("--config", type=Path, metavar="FILE", help="settings file (default: exohunter.toml)")
+    
     sectors = commands.add_parser("sectors", help="list the sectors (or quarters) a star has")
     sectors.add_argument("target")
     sectors.add_argument("--mission", choices=sorted(MISSIONS), default="tess")
@@ -63,6 +73,21 @@ def run_search(args: argparse.Namespace) -> None:
         folder = write_report(result, args.report)
         print(f"Report: {folder / 'report.md'}")
     print(f"({time.perf_counter() - start:.0f} s)")
+    
+    
+def run_survey(args: argparse.Namespace) -> None:
+    settings = load_settings(args.config)
+    table = args.table or Path(f"results/sector-{args.sector:02d}.csv")
+    start = time.perf_counter()
+    searched = survey(args.sector, args.stars, settings, table, args.workers, args.seed)
+    minutes = (time.perf_counter() - start) / 60
+    rows = read_table(table)
+    print(f"Searched {searched} stars in {minutes:.1f} minutes ({searched / minutes:.0f} a minute), "
+          f"{args.workers} at a time")
+    print(f"{table}: {len({r['tic'] for r in rows})} stars, "
+          f"{sum(r['number'] != '0' for r in rows)} candidates, "
+          f"{sum(r['passes'] == 'True' for r in rows)} passing vetting, "
+          f"{sum(bool(r['error']) for r in rows)} errors")
 
 
 def run_sectors(args: argparse.Namespace) -> None:
@@ -82,9 +107,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "search":
             run_search(args)
+        elif args.command == "survey":
+            run_survey(args)
         else:
             run_sectors(args)
     except (LookupError, ValueError) as error:
         print(f"exohunter: {error}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("exohunter: stopped. Run the same command again to carry on.", file=sys.stderr)
+        return 130  # the usual exit code for a program stopped with Ctrl-C
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
