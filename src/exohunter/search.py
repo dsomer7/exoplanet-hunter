@@ -6,6 +6,8 @@ import lightkurve as lk
 import numpy as np
 from  lightkurve.periodogram import BoxLeastSquaresPeriodogram
 
+from exohunter.clean import clean, flatten
+
 # Transit durations to try, in days: from 1 to 8 hours
 DURATIONS = np.array([1, 1.5, 2, 3, 4, 6, 8]) / 24
 
@@ -59,3 +61,35 @@ def bls_search(
     )
     return candidate, pg
 
+
+def transit_mask(lc: lk.LightCurve, candidates: list[Candidate]) -> np.ndarray:
+    """True for every measurement in a transit of any of the candidates (with a 50% margin)."""
+    mask = np.zeros(len(lc), dtype=bool)
+    for c in candidates:
+        mask |= lc.create_transit_mask(
+            period=c.period, transit_time=c.transit_time, duration=1.5 * c.duration
+        )
+    return mask
+
+
+def find_planets(
+    lc: lk.LightCurve, window_days: float = 1.0, min_snr: float = 7.0, max_planets: int = 5
+) -> tuple[list[Candidate], list[BoxLeastSquaresPeriodogram]]:
+    """Search, mask the strongest signal's transits, and search again, until the strongest signal
+    left is weaker than 'min_snr'. 'lc' must be normalised and without NaNs.
+    
+    Returns the candidates found and the periodogram of every search, including the last one, which
+    found nothing strong enough.
+    """
+    found: list[Candidate] = []
+    periodograms: list[BoxLeastSquaresPeriodogram] = []
+    while len(found) < max_planets:
+        flat = clean(flatten(lc, window_days, mask=transit_mask(lc, found))[0])
+        candidate, pg = bls_search(flat[~transit_mask(flat, found)])
+        periodograms.append(pg)
+        n = len(periodograms)
+        print(f"    search {n}: period {candidate.period:.4f} d, SNR {candidate.snr:.1f}")
+        if candidate.snr < min_snr:
+            break
+        found.append(candidate)
+    return found, periodograms

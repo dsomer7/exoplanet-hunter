@@ -55,3 +55,30 @@ HD_21749_B = KnownPlanet(
     duration=4.05 / 24,
     radius_earth=2.81,
 )
+
+L_98_59_B = KnownPlanet(
+    name="L 98-59 b",
+    star="L 98-59",
+    period=2.253114,
+    transit_time=2458366.17056 - BTJD_OFFSET,
+    duration=1.01 / 24,
+    radius_earth=0.84,
+)
+
+L_98_59_C = KnownPlanet(
+    name="L 98-59 c",
+    star="L 98-59",
+    period=3.6906764,
+    transit_time=2458367.27303 - BTJD_OFFSET,
+    duration=1.28 / 24,
+    radius_earth=1.33,
+)
+
+L_98_59_D = KnownPlanet(
+    name="L 98-59 d",
+    star="L 98-59",
+    period=7.450729,
+    transit_time=2458362.74002 - BTJD_OFFSET,
+    duration=0.84 / 24,
+    radius_earth=1.63,
+)
