@@ -23,12 +23,18 @@ class Mission:
 
 TESS = Mission(name="TESS", author="SPOC", exptime=120, unit="sector", letter="s")
 KEPLER = Mission(name="Kepler", author="Kepler", exptime=1800, unit="quarter", letter="q")
+MISSIONS = {"tess": TESS, "kepler": KEPLER}
+
+
+def slug(target: str) -> str:
+    """A name for files: "WASP-121" becomes "wasp-121", "TIC 22529346" becomes "tic-22529346"."""
+    return target.strip().lower().replace(" ", "-")
+
 
 def cache_path(target: str, sector: int, cache_dir: Path = CACHE_DIR, mission: Mission = TESS) -> Path:
     """Where the light curve of 'target' in 'sector' is kept, e.g. data/wasp-121_s07.fits
     or, for Kepler's quarters, data/kepler-10_q03.fits"""
-    slug = target.strip().lower().replace(" ", "-")
-    return cache_dir / f"{slug}_{mission.letter}{sector:02d}.fits"
+    return cache_dir / f"{slug(target)}_{mission.letter}{sector:02d}.fits"
 
 
 def load_lightcurve(
@@ -77,3 +83,14 @@ def load_sectors(
     light curve"""
     lcs = [load_lightcurve(target, sector, cache_dir, mission).remove_nans() for sector in sectors]
     return lk.LightCurveCollection(lcs).stitch()
+
+
+def available_sectors(target: str, mission: Mission = TESS) -> list[int]:
+    """Every sector (or quarter) with a light curve of 'target', in order."""
+    results = lk.search_lightcurve(
+        target, mission=mission.name, author=mission.author, exptime=mission.exptime
+    )
+    if len(results) == 0:
+        return []
+    # The archive names them like "TESS Sector 07" or "Kepler Quarter 03".
+    return sorted({int(name.split()[-1]) for name in results.table["mission"]})

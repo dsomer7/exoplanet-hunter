@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+import logging
 import lightkurve as lk
 import numpy as np
 from  lightkurve.periodogram import BoxLeastSquaresPeriodogram
@@ -13,6 +14,7 @@ DURATIONS = np.array([1, 1.5, 2, 3, 4, 6, 8]) / 24
 # The Sun's surface gravity, as log10 of cm/s²
 SUN_LOGG = 4.438
 
+log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Candidate:
@@ -103,23 +105,26 @@ def transit_mask(lc: lk.LightCurve, candidates: list[Candidate]) -> np.ndarray:
 
 
 def find_planets(
-    lc: lk.LightCurve, window_days: float = 1.0, min_snr: float = 7.0, max_planets: int = 5
+    lc: lk.LightCurve, window_days: float = 1.0, min_snr: float = 7.0, max_planets: int = 5,
+    min_period: float = 0.5, max_period: float | None = None,
 ) -> tuple[list[Candidate], list[BoxLeastSquaresPeriodogram]]:
     """Search, mask the strongest signal's transits, and search again, until the strongest signal
     left is weaker than 'min_snr'. 'lc' must be normalised and without NaNs.
     
     Returns the candidates found and the periodogram of every search, including the last one, which
-    found nothing strong enough.
+    found nothing strong enough. Periods from 'min_period' to 'max_period' are tried (by default,
+    up to half the time the light curve covers).
     """
     found: list[Candidate] = []
     periodograms: list[BoxLeastSquaresPeriodogram] = []
-    star = {"star_radius": lc.meta.get("RADIUS"), "star_logg": lc.meta.get("LOGG")}
+    options = {"min_period": min_period, "max_period": max_period,
+               "star_radius": lc.meta.get("RADIUS"), "star_logg": lc.meta.get("LOGG")}
     while len(found) < max_planets:
         flat = clean(flatten(lc, window_days, mask=transit_mask(lc, found))[0])
-        candidate, pg = bls_search(flat[~transit_mask(flat, found)], **star)
+        candidate, pg = bls_search(flat[~transit_mask(flat, found)], **options)
         periodograms.append(pg)
         n = len(periodograms)
-        print(f"    search {n}: period {candidate.period:.4f} d, SNR {candidate.snr:.1f}")
+        log.info("search %d: period %.4f d, SNR %.1f", n, candidate.period, candidate.snr)
         if candidate.snr < min_snr:
             break
         found.append(candidate)
