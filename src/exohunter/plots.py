@@ -5,6 +5,8 @@ import numpy as np
 from lightkurve.periodogram import BoxLeastSquaresPeriodogram
 from matplotlib.axes import Axes
 
+from exohunter.search import Candidate
+
 
 def plot_folded(ax: Axes, folded: lk.FoldedLightCurve, title: str, bin_minutes: float = 20) -> None:
     """Every measurement in grey and averages over `bin_minutes` in red,
@@ -96,4 +98,36 @@ def plot_snr_comparison(
     ax.set_xlabel("Period [days]")
     ax.set_ylabel("SNR: BLS (hollow), red-noise (filled)")
     ax.legend()
+    ax.set_title(title)
+    
+    
+def plot_odd_even(ax: Axes, flat: lk.LightCurve, candidate: Candidate, title: str) -> None:
+    """The odd and the even transits, folded separately and averaged over 20 minutes."""
+    period, t0 = candidate.period, candidate.transit_time
+    for name, middle, colour in (("even", t0, "tab:blue"), ("odd", t0 + period, "tab:orange")):
+        folded = flat.fold(period=2 * period, epoch_time=middle)
+        near = folded[np.abs(folded.time.value) < 3 * candidate.duration]
+        binned = near.bin(time_bin_size=20 / 1440)
+        ax.plot(binned.time.value * 24, binned.flux.value, "o-", color=colour, markersize=4, label=name)
+    ax.set_xlabel("Hours from the middle of the transit")
+    ax.set_ylabel("Normalized flux")
+    ax.legend()
+    ax.set_title(title)
+
+
+def plot_secondary(ax: Axes, flat: lk.LightCurve, candidate: Candidate, limit: float, title: str) -> None:
+    """The light half an orbit after the transit, averaged over 30 minutes, with the deepest
+    secondary eclipse a planet could make."""
+    middle = candidate.transit_time + candidate.period / 2
+    folded = flat.fold(period=candidate.period, epoch_time=middle)
+    near = folded[np.abs(folded.time.value) < 4 * candidate.duration]
+    binned = near.bin(time_bin_size=30 / 1440)
+    ax.plot(near.time.value * 24, near.flux.value, ".", color="grey", markersize=1, alpha=0.3)
+    ax.plot(binned.time.value * 24, binned.flux.value, "o", color="red", markersize=4)
+    ax.axhline(1 - limit, color="green", linestyle="--", label="deepest a planet could make")
+    half = max(4 * np.std(binned.flux.value), 2 * limit)
+    ax.set_ylim(1 - half, 1 + half / 2)
+    ax.set_xlabel("Hours from half an orbit after the transit")
+    ax.set_ylabel("Normalized flux")
+    ax.legend(loc="lower left")
     ax.set_title(title)
