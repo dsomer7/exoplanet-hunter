@@ -10,6 +10,8 @@ from exohunter.clean import clean, flatten
 
 # Transit durations to try, in days: from 1 to 8 hours
 DURATIONS = np.array([1, 1.5, 2, 3, 4, 6, 8]) / 24
+# The Sun's surface gravity, as log10 of cm/s²
+SUN_LOGG = 4.438
 
 
 @dataclass(frozen=True)
@@ -36,14 +38,32 @@ def period_grid(
     return min_period * ratio ** np.arange(n + 1)
 
 
+def max_duration(period, star_radius: float, star_logg: float):
+    """The longest a transit can last, in days: a circular orbit, crossing the middle
+    of the star.
+    
+    13 hours for a one-year orbit around the Sun, scaling as (period / star density)⁽1/3).
+    The density, in Suns, comes from the star's surface gravity and radius.
+    Works on a single period or an array of them.
+    """
+    density = 10 ** (star_logg - SUN_LOGG) / star_radius
+    return 13 / 24 * (np.asarray(period) / 365.25) ** (1 / 3) * density ** (-1 / 3)
+
+
 def bls_search(
     lc: lk.LightCurve,
     min_period: float = 0.5,
     max_period: float | None = None,
     durations: np.ndarray = DURATIONS,
+    star_radius: float | None = None,
+    star_logg: float | None = None,
 ) -> tuple[Candidate, BoxLeastSquaresPeriodogram]:
     """Search a flattened light curve for periodic transits. Returns the best candidate
-    and the periodogram. By default the longest period tried leaves room for two transits."""
+    and the periodogram. By default the longest period tried leaves room for two transits.
+
+    Given the star's radius and surface gravity, boxes more than 1.5 times longer than any
+    transit around that star could last are not allowed to win.
+    """
     time = lc.time.value
     baseline = time[-1] - time[0]
     if max_period is None:
@@ -51,7 +71,11 @@ def bls_search(
     periods = period_grid(baseline, min_period, max_period, durations.min())
 
     pg = lc.to_periodogram(method="bls", period=periods, duration=durations)
-    best = np.argmax(pg.power)
+    power = pg.power.value
+    if star_radius is not None and star_logg is not None:
+        longest = 1.5 * max_duration(pg.period.value, star_radius, star_logg)
+        power = np.where(pg.duration.value <= longest, power, 0)
+    best = int(np.argmax(power))
     candidate = Candidate(
         period=float(pg.period[best].value),
         transit_time=float(pg.transit_time[best].value),
@@ -83,9 +107,10 @@ def find_planets(
     """
     found: list[Candidate] = []
     periodograms: list[BoxLeastSquaresPeriodogram] = []
+    star = {"star_radius": lc.meta.get("RADIUS"), "star_logg": lc.meta.get("LOGG")}
     while len(found) < max_planets:
         flat = clean(flatten(lc, window_days, mask=transit_mask(lc, found))[0])
-        candidate, pg = bls_search(flat[~transit_mask(flat, found)])
+        candidate, pg = bls_search(flat[~transit_mask(flat, found)], **star)
         periodograms.append(pg)
         n = len(periodograms)
         print(f"    search {n}: period {candidate.period:.4f} d, SNR {candidate.snr:.1f}")

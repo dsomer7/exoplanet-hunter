@@ -55,3 +55,45 @@ def plot_recovery(
     ax.set_xlabel("Period [days]")
     ax.set_ylabel("Planet radius [Earth radii]")
     ax.set_title(title)
+    
+
+def plot_red_noise(ax: Axes, flat: lk.LightCurve, title: str) -> None:
+    """How the scatter of averages shrinks with averaging time, against the 1/sqrt(N) law."""
+    minutes = np.array([2, 6, 10, 20, 30, 60, 120, 240, 480])
+    scatter = [np.std(flat.bin(time_bin_size=m / 1440).remove_nans().flux.value) for m in minutes]
+    white = scatter[0] / np.sqrt(minutes / minutes[0])
+    ax.loglog(minutes, np.array(scatter) * 1e6, "o-", label="measured")
+    ax.loglog(minutes, white * 1e6, "--", color="grey", label="white noise: 1/sqrt(N)")
+    ax.set_xticks(minutes, labels=[f"{m:g}" for m in minutes])
+    low, high = white[-1] * 1e6, scatter[0] * 1e6
+    ppm = [p for p in (20, 50, 100, 200, 500, 1000, 2000) if low <= p <= high]
+    ax.set_yticks(ppm, labels=[f"{p:g}" for p in ppm])
+    ax.minorticks_off()
+    ax.set_xlabel("Averaging time [minutes]")
+    ax.set_ylabel("Scatter of the averages [ppm]")
+    ax.legend()
+    ax.set_title(title)
+
+
+def plot_snr_comparison(
+    ax: Axes,
+    periods: list[float],
+    bls_snr: list[float],
+    red_snr: list[float],
+    passed: list[bool],
+    threshold: float,
+    title: str,
+) -> None:
+    """For each candidate: the SNR BLS reported (hollow) and the red-noise SNR (filled),
+    green if it passed vetting and red if not."""
+    for period, bls, red, ok in zip(periods, bls_snr, red_snr, passed):
+        colour = "green" if ok else "red"
+        ax.plot([period, period], [bls, red], color=colour, alpha=0.5)
+        ax.plot(period, bls, "o", markerfacecolor="none", markeredgecolor=colour, markersize=9)
+        ax.plot(period, red, "o", color=colour, markersize=9)
+    ax.axhline(threshold, color="orange", linestyle="--", label=f"threshold {threshold}")
+    ax.set_ylim(0, None)
+    ax.set_xlabel("Period [days]")
+    ax.set_ylabel("SNR: BLS (hollow), red-noise (filled)")
+    ax.legend()
+    ax.set_title(title)
