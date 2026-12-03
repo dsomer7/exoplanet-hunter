@@ -165,14 +165,14 @@ def plot_fit(ax: Axes, flat: lk.LightCurve, fit: Fit, title: str) -> None:
     binned = folded.bin(time_bin_size=10 / 1440)
 
     curve_hours = np.linspace(hours.min(), hours.max(), 1000)
-    curve = model(t0 + curve_hours / 24, fit.params)
+    curve = model(t0 + curve_hours / 24, fit.params, fit.exposure)
     depth = 1 - curve.min()
     below = 1 - 1.6 * depth  # where the residuals are drawn
 
     ax.plot(hours, folded.flux.value, ".", color="grey", markersize=1, alpha=0.3)
     ax.plot(binned.time.value * 24, binned.flux.value, "o", color="red", markersize=3)
     ax.plot(curve_hours, curve, color="black")
-    residuals = binned.flux.value - model(t0 + binned.time.value, fit.params)
+    residuals = binned.flux.value - model(t0 + binned.time.value, fit.params, fit.exposure)
     ax.plot(binned.time.value * 24, below + residuals, "o", color="tab:blue", markersize=3)
     ax.axhline(below, color="black", linewidth=0.5)
     spread = 4 * np.nanstd(residuals)

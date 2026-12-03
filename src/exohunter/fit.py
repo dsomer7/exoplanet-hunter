@@ -9,7 +9,9 @@ from scipy.optimize import least_squares
 
 from exohunter.search import Candidate
 
-EARTH_A_OVER_R = 215.03 # a/R for a one-year orbit around the Sun
+EARTH_A_OVER_R = 215.03     # a/R for a one-year orbit around the Sun
+LONG_EXPOSURE = 10 / 1440   # days: longer exposures than this smear a transit noticeably
+SUPERSAMPLE = 11            # model points per long exposure
 NAMES = ["transit_time", "period", "radius_ratio", "a_over_r", "impact", "q1", "q2"]
 
 
@@ -19,8 +21,9 @@ class Fit:
     
     values: dict[str, float]
     errors: dict[str, float]
-    chi2: float     # sum of squared (data - model) / error, over the measurements
+    chi2: float             # sum of squared (data - model) / error, over the measurements
     points: int
+    exposure: float = 0.0   # how long each measurement's exposure lasted, in days
     
     @property
     def params(self) -> list[float]:
@@ -39,18 +42,26 @@ class Fit:
         return self.values["impact"] > 1 - self.values["radius_ratio"]
     
     
-def model(time: np.ndarray, p: list[float]) -> np.ndarray:
-    """The brightness during transits of a planet on a circular orbit, with quadratic limb darkening.
-    'p' holds the parameters in the order of NAMES."""
+def model(time: np.ndarray, p: list[float], exposure: float = 0.0) -> np.ndarray:
+    """The brightness during transits of a planet on a circular orbit, with quadratic limb
+    darkening. `p` holds the parameters in the order of NAMES.
+
+    With an `exposure` (in days), each value is the average over an exposure that long
+    centred on its time, as a long-exposure measurement would be.
+    """
     t0, period, k, a, b, q1, q2 = p
     params = batman.TransitParams()
     params.t0, params.per, params.rp, params.a = t0, period, k, a
     params.inc = np.degrees(np.arccos(b / a))
     params.ecc, params.w = 0.0, 90.0
-    # Kipping's q1, q2 (each 0 to 1) give every physically possible v1, v2, and nothing else
+    # Kipping's q1, q2 (each 0 to 1) give every physically possible u1, u2, and nothing else.
     params.u = [2 * np.sqrt(q1) * q2, np.sqrt(q1) * (1 - 2 * q2)]
     params.limb_dark = "quadratic"
-    return batman.TransitModel(params, time).light_curve(params)
+    if exposure > 0:
+        transit = batman.TransitModel(params, time, supersample_factor=SUPERSAMPLE, exp_time=exposure)
+    else:
+        transit = batman.TransitModel(params, time)
+    return transit.light_curve(params)
 
 
 def fit_duration_hours(fit: Fit) -> float:
@@ -67,19 +78,24 @@ def star_density_from_orbit(a_over_r: float, period: float) -> float:
     return(a_over_r / EARTH_A_OVER_R) ** 3 / (period / 365.25) ** 2
 
 
-def fit_transit(
-    flat: lk.LightCurve, candidate: Candidate, star_density: float | None = None, density_error: float = 0.25
-    ) -> Fit:
+def fit_transit(flat: lk.LightCurve, candidate: Candidate, star_density: float | None = None,
+                density_error: float = 0.25, exposure: float | None = None) -> Fit:
     """Fit the transit model to the measurements within two durations of each transit.
 
     Two priors, each added to the fit as one more "measurement": the limb darkening of a
     typical Sun-like star (loosely), and, if given, the star's density in Suns (with a
     fractional uncertainty `density_error`), which a/R must agree with.
+
+    The model is averaged over each measurement's `exposure` (in days). By default that's the
+    time between measurements, if it's long enough to matter (Kepler's 30 minutes, not TESS's 2).
     """
     time, flux, err = flat.time.value, flat.flux.value, flat.flux_err.value
     phase = (time - candidate.transit_time + candidate.period / 2) % candidate.period - candidate.period / 2
     near = np.abs(phase) < 2 * candidate.duration
     time, flux, err = time[near], flux[near], err[near]
+    if exposure is None:
+        cadence = float(np.median(np.diff(flat.time.value)))
+        exposure = cadence if cadence > LONG_EXPOSURE else 0.0
     
     k0 = np.sqrt(candidate.depth)
     a0 = candidate.period / (np.pi * candidate.duration)
@@ -96,13 +112,13 @@ def fit_transit(
             priors.append(np.log(density / star_density) / density_error)
         else:
             priors.append(0.0)
-        return np.concatenate([(flux - model(time, p)) / err, priors])
+        return np.concatenate([(flux - model(time, p, exposure)) / err, priors])
         
     result = least_squares(residuals, start, bounds=(lower, upper), x_scale="jac")
     chi2 = float(np.sum(result.fun[: time.size] ** 2))
     dof = time.size - len(start)
-    cov = np.linalg.inv(result.jac.T @ result.jac) * max(chi2 / dof, 1)
+    cov = np.linalg.pinv(result.jac.T @ result.jac) * max(chi2 / dof, 1)
     errors = np.sqrt(np.diag(cov))
     values = result.x.tolist()
     values[4] = abs(values[4])   # the orbit looks the same tilted either way
-    return Fit(dict(zip(NAMES, values)), dict(zip(NAMES, errors.tolist())), chi2, time.size)
+    return Fit(dict(zip(NAMES, values)), dict(zip(NAMES, errors.tolist())), chi2, time.size, exposure)

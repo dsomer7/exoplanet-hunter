@@ -1,5 +1,7 @@
 """Downloading light curves, with a local cache so each one is downloaded only once."""
 
+from dataclasses import dataclass
+
 import shutil
 import tempfile
 from pathlib import Path
@@ -8,27 +10,45 @@ import lightkurve as lk
 
 CACHE_DIR = Path("data")
 
-def cache_path(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> Path:
-    """Where the light curve of 'target' in 'sector' is kept, e.g. data/wasp-121_s07.fits"""
+@dataclass(frozen=True)
+class Mission:
+    """How to ask the archive for one telescope's light curves."""
+    
+    name: str       # as the archive calls it
+    author: str     # the pipeline that made the light curves
+    exptime: int    # seconds per measurement
+    unit: str       # what an observing block is called: "sector" or "quarter"
+    letter: str     # its letter in cache file names
+    
+
+TESS = Mission(name="TESS", author="SPOC", exptime=120, unit="sector", letter="s")
+KEPLER = Mission(name="Kepler", author="Kepler", exptime=1800, unit="quarter", letter="q")
+
+def cache_path(target: str, sector: int, cache_dir: Path = CACHE_DIR, mission: Mission = TESS) -> Path:
+    """Where the light curve of 'target' in 'sector' is kept, e.g. data/wasp-121_s07.fits
+    or, for Kepler's quarters, data/kepler-10_q03.fits"""
     slug = target.strip().lower().replace(" ", "-")
-    return cache_dir / f"{slug}_s{sector:02d}.fits"
+    return cache_dir / f"{slug}_{mission.letter}{sector:02d}.fits"
 
 
-def load_lightcurve(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk.LightCurve:
-    """The TESS 2-minute light curve of 'target' in 'sector', downloaded on first use."""
-    path = cache_path(target, sector, cache_dir)
+def load_lightcurve(
+    target: str, sector: int, cache_dir: Path = CACHE_DIR, mission: Mission = TESS
+) -> lk.LightCurve:
+    """The light curve of 'target' in 'sector' (a quarter, for Kepler), downloaded on first use."""
+    path = cache_path(target, sector, cache_dir, mission)
     if not path.exists():
         results = lk.search_lightcurve(
-            target, mission="TESS", author="SPOC", exptime=120, sector=sector
+            target, mission=mission.name, author=mission.author, exptime=mission.exptime,
+            **{mission.unit: sector},
         )
         if len(results) == 0:
-            raise LookupError(f"no TESS 2-minute light curve of {target!r} in sector {sector}")
-        
+            raise LookupError(f"no {mission.name} light curve of {target!r} in {mission.unit} {sector}")
+
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
             downloaded = results[0].download(download_dir=tmp)
             shutil.copy(downloaded.meta["FILENAME"], path)
-            
+
     return lk.read(path)
 
 
@@ -50,7 +70,10 @@ def load_pixels(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk.Tes
     return lk.read(path)
 
 
-def load_sectors(target: str, sectors: list[int], cache_dir: Path = CACHE_DIR) -> lk.LightCurve:
-    """Several sectos of 'target', each normalised on its own, stitched into one light curve"""
-    lcs = [load_lightcurve(target, sector, cache_dir).remove_nans() for sector in sectors]
+def load_sectors(
+    target: str, sectors: list[int], cache_dir: Path = CACHE_DIR, mission: Mission = TESS
+) -> lk.LightCurve:
+    """Several sectors (or quarters) of 'target', each normalised on its own, stitched into one
+    light curve"""
+    lcs = [load_lightcurve(target, sector, cache_dir, mission).remove_nans() for sector in sectors]
     return lk.LightCurveCollection(lcs).stitch()
