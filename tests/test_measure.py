@@ -36,6 +36,18 @@ def test_fit_ephemeris_copes_with_missing_transits():
     period, t0 = fit_ephemeris(times)
     assert period == pytest.approx(3.0)
     assert t0 == pytest.approx(1.0)
+    
+
+def test_fit_ephemeris_across_a_long_gap_needs_a_good_rough_period():
+    rng = np.random.default_rng(1)
+    # Two sectors, 560 orbits apart, with timing errors of 1.4 minutes.
+    epochs = np.concatenate([np.arange(0, 20), np.arange(560, 580)])
+    times = 1.0 + 1.27 * epochs + rng.normal(0, 0.001, epochs.size)
+    period, _ = fit_ephemeris(times, rough_period=1.2700)
+    assert period == pytest.approx(1.27, abs=1e-5)
+    # 0.0015 days too short: over 560 orbits that's 0.84 days, more than half an orbit.
+    wrong, _ = fit_ephemeris(times, rough_period=1.2685)
+    assert wrong != pytest.approx(1.27, abs=1e-5)
 
 
 def test_timing_residuals_in_minutes():

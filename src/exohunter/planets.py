@@ -45,3 +45,13 @@ PI_MEN_C = KnownPlanet(
     duration=2.969 / 24,
     radius_earth=2.11,
 )
+
+# Listed in the archive under the star's other name, GJ 143.
+HD_21749_B = KnownPlanet(
+    name="HD 21749 b",
+    star="HD 21749",
+    period=35.613442,
+    transit_time=2458385.92562 - BTJD_OFFSET,
+    duration=4.05 / 24,
+    radius_earth=2.81,
+)

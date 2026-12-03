@@ -30,3 +30,9 @@ def load_lightcurve(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk
             shutil.copy(downloaded.meta["FILENAME"], path)
             
     return lk.read(path)
+
+
+def load_sectors(target: str, sectors: list[int], cache_dir: Path = CACHE_DIR) -> lk.LightCurve:
+    """Several sectos of 'target', each normalised on its own, stitched into one light curve"""
+    lcs = [load_lightcurve(target, sector, cache_dir).remove_nans() for sector in sectors]
+    return lk.LightCurveCollection(lcs).stitch()

@@ -28,3 +28,9 @@ def flatten(
     cadence = np.median(np.diff(lc.time.value))
     window_length = int(window_days / cadence) // 2 * 2 + 1     # must be an odd number
     return lc.flatten(window_length=window_length, mask=mask, return_trend=True)
+
+
+def noise(lc: lk.LightCurve, window_days: float = 1.0) -> float:
+    """The scatter of a single measurement, after flattening and cleaning."""
+    flat, _ = flatten(lc.remove_nans().normalize(), window_days)
+    return float(np.std(clean(flat).flux.value))

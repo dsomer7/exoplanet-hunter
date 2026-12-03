@@ -19,13 +19,17 @@ def find_dips(
     return np.array([(g[0] + g[-1]) / 2 for g in groups if g.size >= min_points])
 
 
-def fit_ephemeris(transit_times: np.ndarray) -> tuple[float, float]:
+def fit_ephemeris(
+    transit_times: np.ndarray, rough_period: float | None = None
+) -> tuple[float, float]:
     """Fit transit_time = t0 + n * period to the measured times. Returns (period, t0).
-    
-    The epoch number n of each transit comes from the shortest gap between two transits,
-    so missing transits (in a gap in the data) don't matter.
+
+    The epoch number n of each transit comes from `rough_period`: by default, the shortest
+    gap between two transits, so missing transits (in a gap in the data) don't matter.
+    Across a long gap, pass a more precise period, or the transits may be miscounted.
     """
-    rough_period = np.min(np.diff(transit_times))
+    if rough_period is None:
+        rough_period = np.min(np.diff(transit_times))
     epochs = np.round((transit_times - transit_times[0]) / rough_period)
     period, t0 = np.polyfit(epochs, transit_times, 1)
     return float(period), float(t0)
