@@ -38,6 +38,12 @@ def period_grid(
     return min_period * ratio ** np.arange(n + 1)
 
 
+def star_density(star_radius: float, star_logg: float) -> float:
+    """The star's density in Suns, from its radius (in Suns) and surface gravity:
+    gravity is mass / radius², so density, mass / radius³, is gravity / radius."""
+    return 10 ** (star_logg - SUN_LOGG) / star_radius
+
+
 def max_duration(period, star_radius: float, star_logg: float):
     """The longest a transit can last, in days: a circular orbit, crossing the middle
     of the star.
@@ -46,7 +52,7 @@ def max_duration(period, star_radius: float, star_logg: float):
     The density, in Suns, comes from the star's surface gravity and radius.
     Works on a single period or an array of them.
     """
-    density = 10 ** (star_logg - SUN_LOGG) / star_radius
+    density = star_density(star_radius, star_logg)
     return 13 / 24 * (np.asarray(period) / 365.25) ** (1 / 3) * density ** (-1 / 3)
 
 

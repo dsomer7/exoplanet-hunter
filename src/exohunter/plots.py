@@ -4,9 +4,12 @@ import lightkurve as lk
 import numpy as np
 from lightkurve.periodogram import BoxLeastSquaresPeriodogram
 from matplotlib.axes import Axes
+from astropy.table import Table
 
+from exohunter.fit import Fit, fit_duration_hours, model
 from exohunter.search import Candidate
 from exohunter.pixels import Neighbour
+from exohunter.world import HABITABLE_INNER, HABITABLE_OUTER, World
 
 
 def plot_folded(ax: Axes, folded: lk.FoldedLightCurve, title: str, bin_minutes: float = 20) -> None:
@@ -148,4 +151,60 @@ def plot_pixels(ax: Axes, image: np.ndarray, tpf: lk.TessTargetPixelFile, stars:
     ax.set_ylim(-0.5, image.shape[0] - 0.5)
     ax.set_xlabel("Pixel column")
     ax.set_ylabel("Pixel row")
+    ax.set_title(title)
+    
+    
+def plot_fit(ax: Axes, flat: lk.LightCurve, fit: Fit, title: str) -> None:
+    """The folded transit (grey dots, red 10-minute averages), the fitted model (black), and
+    below it the averaged residuals: data minus model."""
+    period, t0 = fit.values["period"], fit.values["transit_time"]
+    folded = flat.fold(period=period, epoch_time=t0)
+    hours = folded.time.value * 24
+    window = np.abs(hours) < 3 * fit_duration_hours(fit)
+    folded, hours = folded[window], hours[window]
+    binned = folded.bin(time_bin_size=10 / 1440)
+
+    curve_hours = np.linspace(hours.min(), hours.max(), 1000)
+    curve = model(t0 + curve_hours / 24, fit.params)
+    depth = 1 - curve.min()
+    below = 1 - 1.6 * depth  # where the residuals are drawn
+
+    ax.plot(hours, folded.flux.value, ".", color="grey", markersize=1, alpha=0.3)
+    ax.plot(binned.time.value * 24, binned.flux.value, "o", color="red", markersize=3)
+    ax.plot(curve_hours, curve, color="black")
+    residuals = binned.flux.value - model(t0 + binned.time.value, fit.params)
+    ax.plot(binned.time.value * 24, below + residuals, "o", color="tab:blue", markersize=3)
+    ax.axhline(below, color="black", linewidth=0.5)
+    spread = 4 * np.nanstd(residuals)
+    ax.set_ylim(below - max(spread, 0.3 * depth), 1 + max(spread, 0.3 * depth))
+    ax.set_xlabel("Hours from the middle of the transit")
+    ax.ticklabel_format(axis="y", useOffset=False)
+    ax.set_ylabel("Normalized flux (residuals below)")
+    ax.set_title(title)
+    
+    
+def plot_population(ax: Axes, archive: Table, worlds: list[World], x: str, title: str) -> None:
+    """Every known planet found by its transits (grey) and ours (red stars), radius against
+    `x`: "period" or "insolation"."""
+    column = {"period": "pl_orbper", "insolation": "pl_insol"}[x]
+    transiting = archive["discoverymethod"] == "Transit"
+    known = archive[transiting & np.isfinite(archive[column]) & np.isfinite(archive["pl_rade"])]
+    ax.scatter(known[column], known["pl_rade"], s=4, color="grey", alpha=0.4,
+               label=f"{len(known)} transiting planets")
+    for world in worlds:
+        ax.plot(getattr(world, x), world.radius, "*", color="red", markersize=14,
+                markeredgecolor="black")
+        ax.annotate(world.name, (getattr(world, x), world.radius), xytext=(6, 4),
+                    textcoords="offset points", fontsize=9)
+    if x == "insolation":
+        ax.axvspan(HABITABLE_OUTER, HABITABLE_INNER, color="green", alpha=0.15, label="habitable zone")
+        ax.plot(1, 1, "o", color="tab:blue", markersize=8, label="Earth")
+        ax.invert_xaxis()  # hot on the left, cold on the right
+        ax.set_xlabel("Starlight received [Earth = 1]")
+    else:
+        ax.set_xlabel("Period [days]")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_ylabel("Radius [Earth radii]")
+    ax.legend(loc="lower left" if x == "period" else "lower right")
     ax.set_title(title)

@@ -233,6 +233,21 @@ wheels = [
 ]
 
 [[package]]
+name = "batman-package"
+version = "2.5.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a4/a4/9d67f1aed1ebfbf28c79964d8fe8ab56b0764920d3b70f61ed4976dfaa51/batman_package-2.5.3-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:c0f1f5d53ae9d72f3d10e5ce7f0c4d4a77b43cc35cf6881dc64f07f805ed3428", size = 59549, upload-time = "2025-05-05T20:52:01.065Z" },
+    { url = "https://files.pythonhosted.org/packages/55/c2/2da72efd4c92963dccf1bc2d6ef9a07d8d6e20c516e9b5f1a7da6044b3fb/batman_package-2.5.3-cp313-cp313-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:3af67e77431414706d1638c0f774800cbdedf1f10479ebfcae1d1492d86d33eb", size = 235073, upload-time = "2025-05-05T20:52:02.345Z" },
+    { url = "https://files.pythonhosted.org/packages/36/d8/59bd093fff5834e7e20bb9b9c4a0ff7f6660c5a7589f55143a5724cb6c8a/batman_package-2.5.3-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:f9b152055524360a5955f45151638b549cc00e8e1a3f62072a0c161eee738259", size = 243358, upload-time = "2025-05-05T20:52:03.93Z" },
+    { url = "https://files.pythonhosted.org/packages/25/f3/e03fd9a49a6f6a3a06e3c6559c33867202bf8e7285023fbf5c857042b777/batman_package-2.5.3-cp313-cp313-win32.whl", hash = "sha256:b2dff1705a080a71fbc4315bf515fb8db3628807439e94ac227b2ff16ceeae8f", size = 84837, upload-time = "2025-05-05T20:52:05.411Z" },
+    { url = "https://files.pythonhosted.org/packages/74/2e/f9efa76e64bd090d6f278696fb5ad8a2422c950595a1b1882c5b35675a6b/batman_package-2.5.3-cp313-cp313-win_amd64.whl", hash = "sha256:a1d073577893f2bfee61863f7d1c26a17461dbf75be4d1e4aa3efdc650b2f800", size = 89804, upload-time = "2025-05-05T20:52:06.663Z" },
+]
+
+[[package]]
 name = "beautifulsoup4"
 version = "4.15.0"
 source = { registry = "https://pypi.org/simple" }
@@ -607,8 +622,10 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "astroquery" },
+    { name = "batman-package" },
     { name = "lightkurve" },
     { name = "matplotlib" },
+    { name = "setuptools" },
 ]
 
 [package.dev-dependencies]
@@ -619,8 +636,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "astroquery", specifier = ">=0.4.12" },
+    { name = "batman-package", specifier = ">=2.5.3" },
     { name = "lightkurve", specifier = ">=2.6.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "setuptools", specifier = ">=84.2.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -1898,6 +1917,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49a85eaff47340affa3bfa391ee9912a952a1faa68c7b/secretstorage-3.5.0.tar.gz", hash = "sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be", size = 19884, upload-time = "2025-11-23T19:02:53.191Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/46/f5af3402b579fd5e11573ce652019a67074317e18c1935cc0b4ba9b35552/secretstorage-3.5.0-py3-none-any.whl", hash = "sha256:0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137", size = 15554, upload-time = "2025-11-23T19:02:51.545Z" },
+]
+
+[[package]]
+name = "setuptools"
+version = "84.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
 ]
 
 [[package]]
