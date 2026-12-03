@@ -164,10 +164,12 @@ def search_all(paths: dict[int, Path], sector: int, settings: Settings, table: P
 
 
 def survey(sector: int, stars: int, settings: Settings, table: Path, workers: int,
-           seed: int = 0) -> int:
-    """Search `stars` stars from `sector`, picked at random (the same ones for the same seed)."""
+           seed: int = 0, extra: set[int] = frozenset()) -> int:
+    """Search `stars` stars from `sector`, picked at random (the same ones for the same seed),
+    and the `extra` stars too, if they have 2-minute light curves in the sector."""
     files = sector_files(sector)
-    chosen = {tic: files[tic] for tic in choose(list(files), stars, seed)}
+    chosen_tics = set(choose(list(files), stars, seed)) | (extra & files.keys())
+    chosen = {tic: files[tic] for tic in sorted(chosen_tics)}
     log.info("sector %d: %d stars with 2-minute light curves; searching %d", sector, len(files), len(chosen))
     paths = download_all(chosen, sector, workers=8)
     return search_all(paths, sector, settings, table, workers)

@@ -51,6 +51,19 @@ def transit_depths(flat: lk.LightCurve, candidate: Candidate, shift: float = 0.0
     return depths
 
 
+def snr_without_deepest(flat: lk.LightCurve, candidate: Candidate) -> float:
+    """The red-noise SNR from every transit but the deepest. A planet's signal comes from all
+    its transits; one big dip and some ordinary data around the other "transits" doesn't.
+    0 when fewer than two transits have enough data."""
+    depths = sorted(transit_depths(flat, candidate).values())
+    if len(depths) < 2:
+        return 0.0
+    rest = depths[:-1]
+    outside = flat[~transit_mask(flat, [candidate])]
+    scatter = np.std(outside.bin(time_bin_size=candidate.duration).remove_nans().flux.value)
+    return float(np.mean(rest) / scatter * np.sqrt(len(rest)))
+
+
 def depth_noise(flat: lk.LightCurve, candidate: Candidate) -> float:
     """The uncertainty of one transit's depth: the scatter of averages over half
     a transit (as long as the window 'transit_depth' averages), outside the transits.
@@ -108,6 +121,12 @@ def problems(flat: lk.LightCurve, candidate: Candidate) -> list[str]:
     n = transits_with_data(flat, candidate)
     if n < 2:
         found.append(f"fewer than two transits with data ({n})")
+    else:
+        # The other transits needn't be a detection on their own, but they must show a dip.
+        rest = snr_without_deepest(flat, candidate)
+        if rest < SIGNIFICANT:
+            found.append(f"without its deepest transit, red-noise SNR is {rest:.1f}: "
+                         "one event, not a series")
 
     # Only possible when the transits are short compared with the time between them.
     if candidate.duration < candidate.period / 4:

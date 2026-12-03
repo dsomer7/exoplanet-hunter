@@ -13,6 +13,8 @@ from exohunter.data import MISSIONS, available_sectors
 from exohunter.pipeline import analyse
 from exohunter.report import summary, write_report
 from exohunter.survey import read_table, survey
+from exohunter.toi import load_tois, match_tois, new_candidates, tois_by_star, why_missed
+from exohunter.toi import summary as comparison
 
 
 def parse_sectors(text: str) -> list[int] | None:
@@ -53,6 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
     many.add_argument("--table", type=Path, metavar="CSV", help="default: results/sector-NN.csv")
     many.add_argument("--config", type=Path, metavar="FILE", help="settings file (default: exohunter.toml)")
     
+    many.add_argument("--with-tois", action="store_true", help="add every star with a TOI in the sector")
+
+    compare = commands.add_parser("compare", help="compare a survey's table with the TOI catalogue")
+    compare.add_argument("table", type=Path)
+    compare.add_argument("--show", type=int, default=10, help="how many new candidates to list")
+    
     sectors = commands.add_parser("sectors", help="list the sectors (or quarters) a star has")
     sectors.add_argument("target")
     sectors.add_argument("--mission", choices=sorted(MISSIONS), default="tess")
@@ -79,7 +87,8 @@ def run_survey(args: argparse.Namespace) -> None:
     settings = load_settings(args.config)
     table = args.table or Path(f"results/sector-{args.sector:02d}.csv")
     start = time.perf_counter()
-    searched = survey(args.sector, args.stars, settings, table, args.workers, args.seed)
+    extra = set(tois_by_star(load_tois(), args.sector)) if args.with_tois else set()
+    searched = survey(args.sector, args.stars, settings, table, args.workers, args.seed, extra)
     minutes = (time.perf_counter() - start) / 60
     rows = read_table(table)
     print(f"Searched {searched} stars in {minutes:.1f} minutes ({searched / minutes:.0f} a minute), "
@@ -88,6 +97,28 @@ def run_survey(args: argparse.Namespace) -> None:
           f"{sum(r['number'] != '0' for r in rows)} candidates, "
           f"{sum(r['passes'] == 'True' for r in rows)} passing vetting, "
           f"{sum(bool(r['error']) for r in rows)} errors")
+    
+    
+def run_compare(args: argparse.Namespace) -> None:
+    rows = read_table(args.table)
+    sector = int(rows[0]["sector"])
+    stars = tois_by_star(load_tois(), sector)
+    matches = match_tois(rows, stars)
+    new = new_candidates(rows, stars)
+    print("\n".join(comparison(rows, matches, new)))
+
+    print("\nConfirmed and known planets not found:")
+    for m in matches:
+        if not m.found and m.toi["TFOPWG Disposition"] in ("CP", "KP"):
+            t = m.toi
+            print(f"  TOI-{t['TOI']:<8} TIC {t['TIC ID']:<10} {float(t['Period (days)'] or 0):8.3f} d "
+                  f"{float(t['Depth (ppm)'] or 0):7.0f} ppm  {why_missed(m, rows)}")
+
+    print(f"\nThe {min(args.show, len(new))} strongest new candidates:")
+    for r in new[: args.show]:
+        size = f"{float(r['planet_radius']):5.1f} Earth radii" if r["planet_radius"] else "size unknown"
+        print(f"  TIC {r['tic']:<10} {float(r['period']):8.4f} d {float(r['depth_ppm']):7.0f} ppm  "
+              f"red-noise SNR {float(r['red_noise_snr']):6.1f}  star {r['star_radius'] or '?':.5} Suns, {size}")
 
 
 def run_sectors(args: argparse.Namespace) -> None:
@@ -109,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
             run_search(args)
         elif args.command == "survey":
             run_survey(args)
+        elif args.command == "compare":
+            run_compare(args)
         else:
             run_sectors(args)
     except (LookupError, ValueError) as error:
