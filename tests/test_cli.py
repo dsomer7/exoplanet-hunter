@@ -1,12 +1,13 @@
 import json
 
 import pytest
+import lightkurve as lk
 
 from exohunter.cli import build_parser, main, parse_sectors
 from exohunter.config import Settings, load_settings
 from exohunter.pipeline import analyse_lightcurve, trial_periods
 from exohunter.report import write_report
-from exohunter.synthetic import fake_lightcurve
+from exohunter.synthetic import box_model, fake_lightcurve
 
 
 def test_parse_sectors():
@@ -67,3 +68,17 @@ def test_a_search_that_would_take_hours_is_refused():
     settings = Settings(max_trial_periods=trial_periods(lc, Settings()) - 1)
     with pytest.raises(ValueError, match="trial periods"):
         analyse_lightcurve(lc, "Fake Star", settings)
+        
+        
+def test_the_events_command_lists_single_dips(monkeypatch, capsys):
+    def fake_sector(target, sector, mission):
+        lc = fake_lightcurve(depth=0.0, noise=0.001, seed=sector)
+        lc = lk.LightCurve(time=lc.time.value + 30 * sector, flux=lc.flux)  # one after another
+        if sector == 2:  # one dip, in the second sector only
+            lc.flux = lc.flux * box_model(lc.time.value, 1000.0, 70.0, 0.003, 0.25)
+        return lc
+    monkeypatch.setattr("exohunter.cli.load_lightcurve", fake_sector)
+    assert main(["events", "Fake Star", "--sectors", "1-3"]) == 0
+    out = capsys.readouterr().out
+    assert "1 event in 3 sectors" in out
+    assert "      2        70.00" in out  # the sector, and the dip's time

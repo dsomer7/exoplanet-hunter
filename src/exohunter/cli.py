@@ -9,7 +9,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from exohunter.config import load_settings
-from exohunter.data import MISSIONS, available_sectors
+from exohunter.data import MISSIONS, available_sectors, load_lightcurve
+from exohunter.events import search_events
 from exohunter.pipeline import analyse
 from exohunter.report import summary, write_report
 from exohunter.survey import read_table, survey
@@ -47,6 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--min-snr", type=float, metavar="SNR")
     search.add_argument("--max-period", type=float, metavar="DAYS")
 
+    single = commands.add_parser("events", help="list the single dips in one star's light curve")
+    single.add_argument("target")
+    single.add_argument("--sectors", type=parse_sectors, default=None, metavar="LIST",
+                        help="'all' (the default) or a list like 1,2,5-7")
+    single.add_argument("--mission", choices=sorted(MISSIONS), default="tess")
+
     many = commands.add_parser("survey", help="search many stars in one TESS sector")
     many.add_argument("sector", type=int)
     many.add_argument("--stars", type=int, default=100, help="how many, picked at random (default: 100)")
@@ -81,6 +88,25 @@ def run_search(args: argparse.Namespace) -> None:
         folder = write_report(result, args.report)
         print(f"Report: {folder / 'report.md'}")
     print(f"({time.perf_counter() - start:.0f} s)")
+    
+    
+def run_events(args: argparse.Namespace) -> None:
+    mission = MISSIONS[args.mission]
+    sectors = args.sectors or available_sectors(args.target, mission)
+    if not sectors:
+        raise LookupError(f"no {mission.name} light curves of {args.target!r}")
+    # One sector at a time: each is flattened on its own anyway, and the events of one busy
+    # sector can't crowd out another's.
+    found = []
+    for sector in sectors:
+        lc = load_lightcurve(args.target, sector, mission=mission).remove_nans().normalize()
+        found += [(sector, event) for event in search_events(lc)]
+    print(f"{args.target}: {len(found)} event{'s' * (len(found) != 1)} in {len(sectors)} "
+          f"{mission.unit}{'s' * (len(sectors) != 1)}")
+    if found:
+        print(f"  {mission.unit}  time (BTJD)  duration     depth    SNR")
+    for sector, e in found:
+        print(f"  {sector:5d}  {e.time:11.2f}  {e.duration * 24:5.1f} h  {e.depth * 1e6:6.0f} ppm  {e.snr:5.1f}")
     
     
 def run_survey(args: argparse.Namespace) -> None:
@@ -142,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
             run_survey(args)
         elif args.command == "compare":
             run_compare(args)
+        elif args.command == "events":
+            run_events(args)
         else:
             run_sectors(args)
     except (LookupError, ValueError) as error:
