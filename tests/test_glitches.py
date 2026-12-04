@@ -2,8 +2,15 @@ import lightkurve as lk
 import numpy as np
 
 from exohunter.events import Event
-from exohunter.glitches import DESATURATION, check_events, event_notes, event_problems, flagged_times
+from exohunter.glitches import (
+    DESATURATION,
+    check_events,
+    event_notes,
+    event_problems,
+    flagged_times,
+)
 from exohunter.synthetic import box_model, fake_lightcurve
+
 
 def star(seed: int = 0) -> lk.LightCurve:
     return fake_lightcurve(depth=0.0, noise=0.001, seed=seed)
@@ -83,3 +90,15 @@ def test_events_are_found_refined_and_checked():
 
 def test_no_flags_without_a_quality_column():
     assert len(flagged_times(star())) == 0  # a light curve made by hand has no flags
+
+
+def test_times_when_many_stars_dip_at_once_are_busy():
+    from exohunter.glitches import busy_times
+    rng = np.random.default_rng(0)
+    scattered = rng.uniform(0, 27, 1000)  # 1000 events on 1000 stars, at random times
+    assert not busy_times(scattered).any()
+    crowd = rng.normal(10.0, 0.03, 50)  # 50 stars dipping at day 10: the spacecraft, not the stars
+    busy = busy_times(np.concatenate([scattered, crowd]))
+    assert busy[1000:].all()
+    # Random events are caught only when they fall in the crowd's half day: suspect too.
+    assert np.all(np.abs(scattered[busy[:1000]] - 10.0) < 0.35)

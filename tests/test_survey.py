@@ -1,6 +1,13 @@
 from exohunter.config import Settings
-from exohunter.survey import (choose, done_stars, download, read_table, search_all, search_star,
-                              sector_files)
+from exohunter.survey import (
+    choose,
+    done_stars,
+    download,
+    read_table,
+    search_all,
+    search_star,
+    sector_files,
+)
 
 SCRIPT = """#!/bin/sh
 curl -C - -L -o tess2019085135100-s0010-0000000002454921-0140-s_lc.fits https://mast.stsci.edu/api/v0.1/Download/file/?uri=mast:TESS/product/tess2019085135100-s0010-0000000002454921-0140-s_lc.fits
@@ -48,3 +55,34 @@ def test_a_stopped_survey_carries_on(tmp_path):
     # Run again: both stars are already in the table, so there's nothing to do.
     assert search_all(paths, 10, Settings(), table, workers=2) == 0
     assert len(read_table(table)) == 2
+
+
+def test_a_server_that_never_answers_is_given_up_on(tmp_path):
+    import socket
+    import time
+
+    import pytest
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()  # accepts the connection, then says nothing
+    url = f"http://127.0.0.1:{server.getsockname()[1]}/lc.fits"
+    start = time.perf_counter()
+    with pytest.raises(OSError):
+        download(url, tmp_path / "lc.fits", timeout=0.5)
+    assert time.perf_counter() - start < 5
+    assert not (tmp_path / "lc.fits").exists()
+    server.close()
+
+
+def one_row(tic: int) -> list[dict]:
+    return [{"tic": tic}]
+
+
+def test_the_table_is_read_once_however_many_stars(tmp_path, monkeypatch):
+    from exohunter import survey
+    reads = []
+    real = survey.done_stars
+    monkeypatch.setattr(survey, "done_stars", lambda table: reads.append(1) or real(table))
+    jobs = {tic: (tic,) for tic in range(50)}
+    survey.run_all(one_row, jobs, tmp_path / "t.csv", ["tic"], workers=1)
+    assert len(reads) == 1

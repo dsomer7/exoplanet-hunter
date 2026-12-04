@@ -1,9 +1,8 @@
 """Downloading light curves, with a local cache so each one is downloaded only once."""
 
-from dataclasses import dataclass
-
 import shutil
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import lightkurve as lk
@@ -23,7 +22,10 @@ class Mission:
 
 TESS = Mission(name="TESS", author="SPOC", exptime=120, unit="sector", letter="s")
 KEPLER = Mission(name="Kepler", author="Kepler", exptime=1800, unit="quarter", letter="q")
-MISSIONS = {"tess": TESS, "kepler": KEPLER}
+# Light curves made by the same pipeline from the full-frame images: up to 160,000 stars a sector,
+# every 30 minutes (years 1-2), 10 minutes (years 3-4) or 200 seconds (from year 5). 0: any.
+TESS_FFI = Mission(name="TESS", author="TESS-SPOC", exptime=0, unit="sector", letter="f")
+MISSIONS = {"tess": TESS, "kepler": KEPLER, "tess-ffi": TESS_FFI}
 
 
 def slug(target: str) -> str:
@@ -45,10 +47,10 @@ def load_lightcurve(
     `quality_bitmask="none"` keeps the measurements the default drops, with their flags."""
     path = cache_path(target, sector, cache_dir, mission)
     if not path.exists():
-        results = lk.search_lightcurve(
-            target, mission=mission.name, author=mission.author, exptime=mission.exptime,
-            **{mission.unit: sector},
-        )
+        which = {mission.unit: sector}
+        if mission.exptime:
+            which["exptime"] = mission.exptime
+        results = lk.search_lightcurve(target, mission=mission.name, author=mission.author, **which)
         if len(results) == 0:
             raise LookupError(f"no {mission.name} light curve of {target!r} in {mission.unit} {sector}")
 
@@ -89,9 +91,8 @@ def load_sectors(
 
 def available_sectors(target: str, mission: Mission = TESS) -> list[int]:
     """Every sector (or quarter) with a light curve of 'target', in order."""
-    results = lk.search_lightcurve(
-        target, mission=mission.name, author=mission.author, exptime=mission.exptime
-    )
+    which = {"exptime": mission.exptime} if mission.exptime else {}
+    results = lk.search_lightcurve(target, mission=mission.name, author=mission.author, **which)
     if len(results) == 0:
         return []
     # The archive names them like "TESS Sector 07" or "Kepler Quarter 03".

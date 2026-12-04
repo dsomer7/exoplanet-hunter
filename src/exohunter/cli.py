@@ -11,10 +11,18 @@ from pathlib import Path
 from exohunter.config import load_settings
 from exohunter.data import MISSIONS, available_sectors, load_lightcurve
 from exohunter.glitches import check_events
+from exohunter.hunt import hunt
+from exohunter.pairs import pair_hunt
 from exohunter.pipeline import analyse
 from exohunter.report import summary, write_report
 from exohunter.survey import read_table, survey
-from exohunter.toi import load_tois, match_tois, new_candidates, tois_by_star, why_missed
+from exohunter.toi import (
+    load_tois,
+    match_tois,
+    new_candidates,
+    tois_by_star,
+    why_missed,
+)
 from exohunter.toi import summary as comparison
 
 
@@ -63,6 +71,21 @@ def build_parser() -> argparse.ArgumentParser:
     many.add_argument("--config", type=Path, metavar="FILE", help="settings file (default: exohunter.toml)")
     
     many.add_argument("--with-tois", action="store_true", help="add every star with a TOI in the sector")
+
+    hunting = commands.add_parser("hunt", help="single events in stars TESS saw in two different years")
+    hunting.add_argument("--first", type=parse_sectors, required=True, metavar="LIST",
+                         help="the first visit's sectors, like 14")
+    hunting.add_argument("--second", type=parse_sectors, required=True, metavar="LIST",
+                         help="the second visit's sectors, like 40-41")
+    hunting.add_argument("--stars", type=int, default=1000, help="how many, picked at random (default: 1000)")
+    hunting.add_argument("--seed", type=int, default=0, help="which random pick (default: 0)")
+    hunting.add_argument("--workers", type=int, default=os.cpu_count(), help="searches at once (default: one per CPU)")
+    hunting.add_argument("--table", type=Path, metavar="CSV", help="default: results/hunt-FIRST-SECOND.csv")
+
+    pairing = commands.add_parser("pairs", help="pair a hunt's events: the same planet, seen twice?")
+    pairing.add_argument("hunt_table", type=Path, metavar="HUNT_CSV", help="the table the hunt wrote")
+    pairing.add_argument("--workers", type=int, default=os.cpu_count(), help="stars at once (default: one per CPU)")
+    pairing.add_argument("--table", type=Path, metavar="CSV", help="default: results/pairs-... after the hunt's name")
 
     compare = commands.add_parser("compare", help="compare a survey's table with the TOI catalogue")
     compare.add_argument("table", type=Path)
@@ -130,8 +153,34 @@ def run_survey(args: argparse.Namespace) -> None:
           f"{sum(r['number'] != '0' for r in rows)} candidates, "
           f"{sum(r['passes'] == 'True' for r in rows)} passing vetting, "
           f"{sum(bool(r['error']) for r in rows)} errors")
-    
-    
+
+
+def run_hunt(args: argparse.Namespace) -> None:
+    first, second = tuple(args.first), tuple(args.second)
+    table = args.table or Path(f"results/hunt-{first[0]}-{second[0]}.csv")
+    start = time.perf_counter()
+    hunted = hunt(first, second, args.stars, table, args.workers, args.seed)
+    minutes = (time.perf_counter() - start) / 60
+    rows = read_table(table)
+    events = [r for r in rows if r["number"] not in ("", "0")]
+    print(f"Hunted {hunted} stars in {minutes:.1f} minutes")
+    print(f"{table}: {len({r['tic'] for r in rows})} stars, {len(events)} events, "
+          f"{sum(r['passes'] == 'True' for r in events)} passing, "
+          f"{sum(bool(r['error']) for r in rows)} errors")
+
+
+def run_pairs(args: argparse.Namespace) -> None:
+    table = args.table or args.hunt_table.with_name(args.hunt_table.name.replace("hunt", "pairs", 1))
+    start = time.perf_counter()
+    done = pair_hunt(args.hunt_table, table, args.workers)
+    minutes = (time.perf_counter() - start) / 60
+    rows = read_table(table)
+    pairs = [r for r in rows if r["number"] not in ("", "0")]
+    print(f"Paired {done} stars in {minutes:.1f} minutes")
+    print(f"{table}: {len({r['tic'] for r in rows})} stars, {len(pairs)} pairs on "
+          f"{len({r['tic'] for r in pairs})} stars, {sum(bool(r['error']) for r in rows)} errors")
+
+
 def run_compare(args: argparse.Namespace) -> None:
     rows = read_table(args.table)
     sector = int(rows[0]["sector"])
@@ -173,6 +222,10 @@ def main(argv: list[str] | None = None) -> int:
             run_search(args)
         elif args.command == "survey":
             run_survey(args)
+        elif args.command == "hunt":
+            run_hunt(args)
+        elif args.command == "pairs":
+            run_pairs(args)
         elif args.command == "compare":
             run_compare(args)
         elif args.command == "events":

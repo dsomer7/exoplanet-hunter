@@ -4,9 +4,18 @@ from dataclasses import dataclass
 
 import lightkurve as lk
 import numpy as np
+from scipy.stats import poisson
 
-from exohunter.events import (MAX_GAP, MIN_EVENT_SNR, MIN_POINTS, Event, masked_flatten, red_noise,
-                              refine_event, search_events)
+from exohunter.events import (
+    MAX_GAP,
+    MIN_EVENT_SNR,
+    MIN_POINTS,
+    Event,
+    masked_flatten,
+    red_noise,
+    refine_event,
+    search_events,
+)
 
 DESATURATION = 32  # TESS's quality flag for a "desaturation event": the thrusters unload the wheels
 SIGNIFICANT = 3.0  # differences must be this many uncertainties to count, as in lesson 11
@@ -130,3 +139,25 @@ def check_events(lc: lk.LightCurve, raw: lk.LightCurve) -> list[Checked]:
         checked.append(Checked(event, tuple(event_problems(flat, event, background)),
                                tuple(event_notes(event, flagged))))
     return checked
+
+
+BUSY_WIDTH = 0.5  # days
+BUSY_CHANCE = 1e-3
+
+
+def busy_times(times: np.ndarray, width: float = BUSY_WIDTH, chance: float = BUSY_CHANCE) -> np.ndarray:
+    """Which of these events (one sector, many stars) fall when far more stars dip than chance
+    allows. Stars don't know about each other: a crowd of events at the same moment is the
+    spacecraft. For each event, count the others within half a `width`, and compare with the
+    count if events fell at random times: a Poisson count, with `chance` shared out over every
+    `width`-long stretch of the sector."""
+    times = np.asarray(times, dtype=float)
+    if times.size < 2:
+        return np.zeros(times.size, dtype=bool)
+    order = np.sort(times)
+    span = max(order[-1] - order[0], width)
+    expected = times.size * width / span
+    nearby = (np.searchsorted(order, times + width / 2, side="right")
+              - np.searchsorted(order, times - width / 2, side="left"))
+    # The chance of at least this many by luck, in any one of the sector's stretches.
+    return poisson.sf(nearby - 1, expected) < chance / (span / width)

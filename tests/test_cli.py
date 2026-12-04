@@ -1,7 +1,8 @@
 import json
+from pathlib import Path
 
-import pytest
 import lightkurve as lk
+import pytest
 
 from exohunter.cli import build_parser, main, parse_sectors
 from exohunter.config import Settings, load_settings
@@ -83,3 +84,14 @@ def test_the_events_command_lists_single_dips(monkeypatch, capsys):
     assert "1 event in 3 sectors" in out
     assert "      2        70.00" in out  # the sector, and the dip's time
     assert "looks like a transit" in out
+
+
+def test_the_hunt_command_line_is_read():
+    args = build_parser().parse_args(["hunt", "--first", "14", "--second", "40-41", "--stars", "50"])
+    assert (args.first, args.second, args.stars, args.seed) == ([14], [40, 41], 50, 0)
+
+
+def test_the_pairs_command():
+    args = build_parser().parse_args(["pairs", "results/hunt-14-40.csv"])
+    assert args.hunt_table == Path("results/hunt-14-40.csv")
+    assert args.table is None  # then results/pairs-14-40.csv
