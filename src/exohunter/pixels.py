@@ -7,6 +7,7 @@ import numpy as np
 from astropy.coordinates import SkyCoord
 from astroquery.mast import Catalogs
 
+from exohunter.events import Event
 from exohunter.search import Candidate
 
 PIXEL_ARCSEC = 21.0  # the width of a TESS pixel on the sky
@@ -59,9 +60,19 @@ class Shift:
 
 
 def aperture_photometry(tpf: lk.TessTargetPixelFile) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The total light in the pipeline's aperture, and its centre (column, row), at every time."""
+    """The total light in the pipeline's aperture, and its centre (column, row), at every time.
+    A TESScut cutout has no aperture: then the pixels well above the background around the
+    middle one. Nor has its background been taken away, as the pipeline's files have: then the
+    median of the pixels outside the aperture, frame by frame, is the sky's glow, and is
+    taken away from every pixel."""
     rows, cols = np.indices(tpf.shape[1:])
-    light = np.where(tpf.pipeline_mask, tpf.flux.value, 0)  # zero outside the aperture
+    flux = tpf.flux.value
+    mask = tpf.pipeline_mask
+    if not mask.any():
+        mask = tpf.create_threshold_mask(threshold=3, reference_pixel="center")
+        sky = np.nanmedian(flux[:, ~mask], axis=1)
+        flux = flux - sky[:, None, None]
+    light = np.where(mask, flux, 0)  # zero outside the aperture
     total = light.sum(axis=(1, 2))
     x = (light * cols).sum(axis=(1, 2)) / total
     y = (light * rows).sum(axis=(1, 2)) / total
@@ -99,6 +110,37 @@ def centroid_shift(tpf: lk.TessTargetPixelFile, candidate: Candidate) -> Shift:
     mean = np.mean(shifts, axis=0).tolist()
     error = (np.std(shifts, axis=0, ddof=1) / np.sqrt(len(shifts))).tolist()
     return Shift(*centre, *mean, *error, float(np.mean(depths)), len(shifts))
+
+
+def event_shift(tpf: lk.TessTargetPixelFile, event: Event) -> Shift:
+    """The shift during one event, against the light just before and after it. One event has no
+    scatter between transits to give the uncertainty, so it comes from how much the centre of
+    the light wanders on its own: the scatter of its means over stretches as long as the
+    middle half of the event, everywhere else in the data."""
+    total, x, y = aperture_photometry(tpf)
+    time = tpf.time.value
+    good = np.isfinite(total) & np.isfinite(x) & np.isfinite(y)
+    since = np.abs(time - event.time)
+    inside = good & (since < event.duration / 4)
+    outside = good & (since > event.duration) & (since < 2 * event.duration)
+    if inside.sum() < 3 or outside.sum() < 3:
+        raise ValueError(f"not enough pixel data around the event at {event.time:.2f}")
+
+    # The wander: means over half-duration stretches away from the event.
+    elsewhere = good & (since > 2 * event.duration)
+    bins = np.floor((time[elsewhere] - time[0]) / (event.duration / 2)).astype(int)
+    counts = np.bincount(bins)
+    full = counts >= max(2, 0.5 * inside.sum())
+    scatter = []
+    for centre in (x[elsewhere], y[elsewhere]):
+        means = np.bincount(bins, weights=centre)[full] / counts[full]
+        scatter.append(1.4826 * np.median(np.abs(means - np.median(means))))
+    # The in-event mean has the wander of one stretch; the mean outside, of four (two durations).
+    error = [s * np.sqrt(1 + 1 / 4) for s in scatter]
+
+    return Shift(float(x[outside].mean()), float(y[outside].mean()),
+                 float(x[inside].mean() - x[outside].mean()), float(y[inside].mean() - y[outside].mean()),
+                 *error, float(1 - total[inside].mean() / total[outside].mean()), 1)
 
 
 def difference_image(tpf: lk.TessTargetPixelFile, candidate: Candidate) -> tuple[np.ndarray, np.ndarray]:

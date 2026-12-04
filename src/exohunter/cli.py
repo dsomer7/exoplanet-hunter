@@ -8,6 +8,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from exohunter.candidates import write_candidates
 from exohunter.config import load_settings
 from exohunter.data import MISSIONS, available_sectors, load_lightcurve
 from exohunter.glitches import check_events
@@ -86,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
     pairing.add_argument("hunt_table", type=Path, metavar="HUNT_CSV", help="the table the hunt wrote")
     pairing.add_argument("--workers", type=int, default=os.cpu_count(), help="stars at once (default: one per CPU)")
     pairing.add_argument("--table", type=Path, metavar="CSV", help="default: results/pairs-... after the hunt's name")
+
+    choosing = commands.add_parser("candidates", help="follow up a pairs table's shortlist, and write candidate files")
+    choosing.add_argument("pairs_table", type=Path, metavar="PAIRS_CSV", help="the table `pairs` wrote")
+    choosing.add_argument("--out", type=Path, default=Path("candidates"), help="where the folders go (default: candidates)")
+    choosing.add_argument("--workers", type=int, default=8, help="stars at once (default: 8)")
 
     compare = commands.add_parser("compare", help="compare a survey's table with the TOI catalogue")
     compare.add_argument("table", type=Path)
@@ -181,6 +187,16 @@ def run_pairs(args: argparse.Namespace) -> None:
           f"{len({r['tic'] for r in pairs})} stars, {sum(bool(r['error']) for r in rows)} errors")
 
 
+def run_candidates(args: argparse.Namespace) -> None:
+    results = write_candidates(args.pairs_table, args.out, args.workers)
+    for tic, label, folder in results:
+        print(f"TIC {tic:>10d}  {label:8s}  {folder or ''}")
+    written = [folder for _, _, folder in results if folder]
+    passing = [folder for _, label, folder in results if label == "new"]
+    print(f"{len(results)} stars on the shortlist, {len(written)} folders in {args.out}/, "
+          f"{len(passing)} of them candidates")
+
+
 def run_compare(args: argparse.Namespace) -> None:
     rows = read_table(args.table)
     sector = int(rows[0]["sector"])
@@ -226,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
             run_hunt(args)
         elif args.command == "pairs":
             run_pairs(args)
+        elif args.command == "candidates":
+            run_candidates(args)
         elif args.command == "compare":
             run_compare(args)
         elif args.command == "events":

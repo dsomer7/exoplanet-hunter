@@ -95,3 +95,10 @@ def test_the_pairs_command():
     args = build_parser().parse_args(["pairs", "results/hunt-14-40.csv"])
     assert args.hunt_table == Path("results/hunt-14-40.csv")
     assert args.table is None  # then results/pairs-14-40.csv
+
+
+def test_the_candidates_command():
+    args = build_parser().parse_args(["candidates", "results/pairs-14-40.csv"])
+    assert args.pairs_table == Path("results/pairs-14-40.csv")
+    assert args.out == Path("candidates")
+    assert args.workers == 8  # more, and MAST's searches time out

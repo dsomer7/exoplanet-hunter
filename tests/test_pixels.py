@@ -4,7 +4,8 @@ import astropy.units as u
 import numpy as np
 import pytest
 
-from exohunter.pixels import Neighbour, Shift, centroid_shift, depth_if_on
+from exohunter.events import Event
+from exohunter.pixels import Neighbour, Shift, centroid_shift, depth_if_on, event_shift
 from exohunter.search import Candidate
 from exohunter.synthetic import CADENCE, box_model
 
@@ -18,12 +19,13 @@ def star_image(x: float, y: float, size: int = 7) -> np.ndarray:
     return image / image.sum()
 
 
-def fake_pixels(eclipsed: str, depth: float = 0.1, noise: float = 0.0002, seed: int = 0):
+def fake_pixels(eclipsed: str, depth: float = 0.1, noise: float = 0.0002, seed: int = 0,
+                period: float = PLANET.period):
     """27 days of 7x7 images of a target at pixel (3, 3) and a star 4 times fainter at (4, 3),
     with an eclipse on one of them. Not a real TargetPixelFile: just the parts our code uses."""
     rng = np.random.default_rng(seed)
     time = np.arange(0, 27, CADENCE)
-    dip = box_model(time, PLANET.period, PLANET.transit_time, depth, PLANET.duration)
+    dip = box_model(time, period, PLANET.transit_time, depth, PLANET.duration)
     steady = np.ones(time.size)
     target = (dip if eclipsed == "target" else steady)[:, None, None] * star_image(3, 3)
     other = (dip if eclipsed == "neighbour" else steady)[:, None, None] * 0.25 * star_image(4, 3)
@@ -75,3 +77,47 @@ def test_depth_if_on_a_fainter_star():
     faint = Neighbour(tic=2, tess_mag=15.0, x=1, y=0)  # 5 magnitudes: 100 times fainter
     assert depth_if_on(faint, target, 0.002) == pytest.approx(0.2)
     assert depth_if_on(target, target, 0.002) == pytest.approx(0.002)
+
+
+ONE_DIP = Event(time=1.0, duration=0.1, depth=0.01, snr=30.0, points=72)
+
+
+def test_one_event_on_a_neighbour_shifts_the_light():
+    shift = event_shift(fake_pixels("neighbour", period=1000.0), ONE_DIP)  # a single dip
+    assert shift.transits == 1
+    assert shift.sigma > 10
+    assert shift.source == pytest.approx((4, 3), abs=0.3)
+
+
+def test_one_event_on_the_target_has_no_significant_shift_without_a_neighbour():
+    alone = fake_pixels("target", period=1000.0)
+    alone.flux = alone.flux - 0.25 * star_image(4, 3) * alone.flux.unit
+    assert event_shift(alone, ONE_DIP).sigma < 3
+
+
+def test_a_cutout_without_an_aperture_gets_one():
+    cutout = fake_pixels("neighbour", period=1000.0)
+    cutout.pipeline_mask = np.zeros((7, 7), dtype=bool)  # TESScut cutouts have no aperture
+
+    def threshold_mask(threshold, reference_pixel):
+        mask = np.zeros((7, 7), dtype=bool)
+        mask[2:5, 2:5] = True
+        return mask
+    cutout.create_threshold_mask = threshold_mask
+    assert event_shift(cutout, ONE_DIP).sigma > 10
+
+
+def test_a_cutout_s_background_is_taken_away():
+    # TESScut cutouts are the full-frame images as they are: every pixel has the sky's glow on top
+    # of the stars. Left in, it dilutes the dip (and pulls the centre of the light to the middle).
+    cutout = fake_pixels("target", depth=0.01, period=1000.0)
+    cutout.flux = cutout.flux - 0.25 * star_image(4, 3) * cutout.flux.unit  # the target alone
+    cutout.flux = cutout.flux + 0.1 * cutout.flux.unit  # the sky: 0.1 in every pixel
+    cutout.pipeline_mask = np.zeros((7, 7), dtype=bool)
+
+    def threshold_mask(threshold, reference_pixel):
+        mask = np.zeros((7, 7), dtype=bool)
+        mask[2:5, 2:5] = True
+        return mask
+    cutout.create_threshold_mask = threshold_mask
+    assert event_shift(cutout, ONE_DIP).depth == pytest.approx(0.01, rel=0.1)
