@@ -38,9 +38,11 @@ def cache_path(target: str, sector: int, cache_dir: Path = CACHE_DIR, mission: M
 
 
 def load_lightcurve(
-    target: str, sector: int, cache_dir: Path = CACHE_DIR, mission: Mission = TESS
+    target: str, sector: int, cache_dir: Path = CACHE_DIR, mission: Mission = TESS,
+    quality_bitmask: str = "default",
 ) -> lk.LightCurve:
-    """The light curve of 'target' in 'sector' (a quarter, for Kepler), downloaded on first use."""
+    """The light curve of 'target' in 'sector' (a quarter, for Kepler), downloaded on first use.
+    `quality_bitmask="none"` keeps the measurements the default drops, with their flags."""
     path = cache_path(target, sector, cache_dir, mission)
     if not path.exists():
         results = lk.search_lightcurve(
@@ -55,7 +57,7 @@ def load_lightcurve(
             downloaded = results[0].download(download_dir=tmp)
             shutil.copy(downloaded.meta["FILENAME"], path)
 
-    return lk.read(path)
+    return lk.read(path, quality_bitmask=quality_bitmask)
 
 
 def load_pixels(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk.TessTargetPixelFile:

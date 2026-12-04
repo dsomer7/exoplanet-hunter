@@ -120,3 +120,25 @@ def search_events(
     them again."""
     first = find_events(masked_flatten(lc, [], window_days), durations, FIRST_PASS_SNR)
     return find_events(masked_flatten(lc, first, window_days), durations, min_snr)
+
+
+def refine_event(flat: lk.LightCurve, event: Event) -> Event:
+    """A better box for a dip that was found. The search prefers long boxes (the red noise of
+    long averages is relatively lower), so a 4-hour dip is often found as an 8-hour box, off
+    centre. Here, boxes no longer than the found one, moved 10 minutes at a time within it, are
+    scored by depth × √(measurements): the box that best matches the dip itself wins."""
+    near = flat[np.abs(flat.time.value - event.time) < 2 * event.duration]
+    best, best_score = event, -np.inf
+    for duration in EVENT_DURATIONS[EVENT_DURATIONS <= event.duration * 1.001]:
+        centres, depths, _, points = box_scores(near, duration, step=10 / 1440)
+        inside = np.abs(centres - event.time) <= event.duration / 2
+        if not inside.any():
+            continue
+        scores = depths[inside] * np.sqrt(points[inside])
+        i = int(np.argmax(scores))
+        if scores[i] > best_score:
+            best_score = scores[i]
+            best = Event(float(centres[inside][i]), float(duration), float(depths[inside][i]),
+                         0.0, int(points[inside][i]))
+    noise = red_noise(flat.time.value, np.asarray(flat.flux.value, dtype=float), best.duration)
+    return Event(best.time, best.duration, best.depth, best.depth / noise, best.points)

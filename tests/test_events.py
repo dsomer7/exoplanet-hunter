@@ -1,4 +1,6 @@
-from exohunter.events import MIN_POINTS, box_scores, find_events, search_events
+import pytest
+
+from exohunter.events import MIN_POINTS, Event, refine_event, box_scores, find_events, search_events
 from exohunter.synthetic import box_model, fake_lightcurve
 
 
@@ -49,3 +51,12 @@ def test_masking_keeps_a_long_dip_deep():
     assert len(events) == 1 and abs(events[0].time - 10.0) < 0.1
     assert events[0].depth > 0.9 * 0.002  # flattened again with the dip masked: nearly all of it
     assert 11 / 24 < events[0].duration < 13 / 24
+    
+    
+def test_a_box_too_long_and_off_centre_is_refined():
+    lc = with_dips(fake_lightcurve(depth=0.0, noise=0.001), 10.0, depth=0.002, duration=4 / 24)
+    found = Event(10.08, 8 / 24, 0.001, 10.0, 240)  # twice too long, two hours late
+    better = refine_event(lc, found)
+    assert better.duration == pytest.approx(4 / 24)
+    assert abs(better.time - 10.0) < 0.02
+    assert better.depth == pytest.approx(0.002, rel=0.15)

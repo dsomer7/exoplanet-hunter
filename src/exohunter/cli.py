@@ -10,7 +10,7 @@ from pathlib import Path
 
 from exohunter.config import load_settings
 from exohunter.data import MISSIONS, available_sectors, load_lightcurve
-from exohunter.events import search_events
+from exohunter.glitches import check_events
 from exohunter.pipeline import analyse
 from exohunter.report import summary, write_report
 from exohunter.survey import read_table, survey
@@ -100,13 +100,20 @@ def run_events(args: argparse.Namespace) -> None:
     found = []
     for sector in sectors:
         lc = load_lightcurve(args.target, sector, mission=mission).remove_nans().normalize()
-        found += [(sector, event) for event in search_events(lc)]
+        raw = load_lightcurve(args.target, sector, mission=mission, quality_bitmask="none")
+        found += [(sector, checked) for checked in check_events(lc, raw)]
+    passing = sum(c.passes for _, c in found)
     print(f"{args.target}: {len(found)} event{'s' * (len(found) != 1)} in {len(sectors)} "
-          f"{mission.unit}{'s' * (len(sectors) != 1)}")
+          f"{mission.unit}{'s' * (len(sectors) != 1)}, {passing} passing")
     if found:
         print(f"  {mission.unit}  time (BTJD)  duration     depth    SNR")
-    for sector, e in found:
-        print(f"  {sector:5d}  {e.time:11.2f}  {e.duration * 24:5.1f} h  {e.depth * 1e6:6.0f} ppm  {e.snr:5.1f}")
+    for sector, c in found:
+        e = c.event
+        verdict = "; ".join(c.problems) or "looks like a transit"
+        print(f"  {sector:5d}  {e.time:11.2f}  {e.duration * 24:5.1f} h  {e.depth * 1e6:6.0f} ppm  "
+              f"{e.snr:5.1f}  {verdict}")
+        for note in c.notes:
+            print(f"{'':43}note: {note}")
     
     
 def run_survey(args: argparse.Namespace) -> None:

@@ -71,7 +71,7 @@ def test_a_search_that_would_take_hours_is_refused():
         
         
 def test_the_events_command_lists_single_dips(monkeypatch, capsys):
-    def fake_sector(target, sector, mission):
+    def fake_sector(target, sector, mission, quality_bitmask="default"):
         lc = fake_lightcurve(depth=0.0, noise=0.001, seed=sector)
         lc = lk.LightCurve(time=lc.time.value + 30 * sector, flux=lc.flux)  # one after another
         if sector == 2:  # one dip, in the second sector only
@@ -82,3 +82,4 @@ def test_the_events_command_lists_single_dips(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "1 event in 3 sectors" in out
     assert "      2        70.00" in out  # the sector, and the dip's time
+    assert "looks like a transit" in out
