@@ -5,4 +5,6 @@ plots/
 lessons/
 data/
 reports/
-results/__pychache__/
+results/
+candidates/
+__pycache__/
