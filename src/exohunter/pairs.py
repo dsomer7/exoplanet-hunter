@@ -41,28 +41,36 @@ def ruled_out(period: float, first: Event, flat: lk.LightCurve, observed: list[f
     nothing significant (under 3 uncertainties deep), and clearly shallower than `first`, by 3
     uncertainties. Not "shallower than half of `first`": the events we found are the ones that
     came out deep, and the planet's other transits are often shallower than they were."""
+    return periods_ruled_out([period], first, flat, observed)[0]
+
+
+def periods_ruled_out(periods: list[float], first: Event, flat: lk.LightCurve,
+                      observed: list[float]) -> list[bool]:
+    """`ruled_out` for each of `periods`. The running totals, the cadence and the noise don't
+    depend on the period: they are worked out once, not again for each of a pair's thousands
+    of periods (on a star with 30 sectors, that took hours)."""
     time = flat.time.value
     flux = np.asarray(flat.flux.value, dtype=float)
     d = first.duration
-    # Every transit the period predicts while there are data.
-    k = np.arange(np.floor((time[0] - first.time) / period), np.ceil((time[-1] - first.time) / period) + 1)
-    predicted = first.time + k * period
-    predicted = predicted[np.min(np.abs(predicted[:, None] - np.array(observed)[None, :]), axis=1) > d]
-    if len(predicted) == 0:
-        return False
-    # The mean flux during each predicted transit, with running totals (lesson 19).
-    total = np.concatenate([[0.0], np.cumsum(flux)])
-    start = np.searchsorted(time, predicted - d / 2)
-    end = np.searchsorted(time, predicted + d / 2)
-    points = end - start
-    expected = d / np.median(np.diff(time))
-    covered = points >= max(3, 0.5 * expected)
-    if not covered.any():
-        return False
-    depths = 1 - (total[end[covered]] - total[start[covered]]) / points[covered]
+    total = np.concatenate([[0.0], np.cumsum(flux)])  # running totals (lesson 19)
+    expected = d / np.median(np.diff(time))  # measurements in a whole transit
     noise = red_noise(time, flux, d)
-    no_dip = depths < SIGNIFICANT * noise
-    return bool(np.any(no_dip & (first.depth - depths > SIGNIFICANT * noise)))
+    seen = np.array(observed)
+    ruled = []
+    for period in periods:
+        # Every transit the period predicts while there are data, but the ones we saw.
+        k = np.arange(np.floor((time[0] - first.time) / period), np.ceil((time[-1] - first.time) / period) + 1)
+        predicted = first.time + k * period
+        predicted = predicted[np.min(np.abs(predicted[:, None] - seen[None, :]), axis=1) > d]
+        # The mean flux during each one that has data for at least half its time.
+        start = np.searchsorted(time, predicted - d / 2)
+        end = np.searchsorted(time, predicted + d / 2)
+        points = end - start
+        covered = points >= max(3, 0.5 * expected)
+        depths = 1 - (total[end[covered]] - total[start[covered]]) / points[covered]
+        no_dip = depths < SIGNIFICANT * noise
+        ruled.append(bool(np.any(no_dip & (first.depth - depths > SIGNIFICANT * noise))))
+    return ruled
 
 
 def period_from_duration(duration: float, star_density: float | None) -> float | None:
@@ -99,11 +107,9 @@ def pair_events(tic: int, events: list[tuple[int, Event]], flat: lk.LightCurve) 
             (sector_1, first), (sector_2, second) = sorted([(sector_a, a), (sector_b, b)],
                                                            key=lambda se: se[1].time)
             pair = Pair(tic, first, second, sectors=(sector_1, sector_2))
-            for period in aliases(first.time, second.time, min_period=2 * first.duration):
-                if ruled_out(period, first, flat, [first.time, second.time]):
-                    pair.ruled.append(period)
-                else:
-                    pair.periods.append(period)
+            periods = aliases(first.time, second.time, min_period=2 * first.duration)
+            for period, ruled in zip(periods, periods_ruled_out(periods, first, flat, [first.time, second.time])):
+                (pair.ruled if ruled else pair.periods).append(period)
             pairs.append(pair)
     return pairs
 

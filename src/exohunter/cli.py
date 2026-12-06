@@ -37,7 +37,7 @@ def parse_sectors(text: str) -> list[int] | None:
             first, _, last = part.partition("-")
             sectors += range(int(first), int(last or first) + 1)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not 'all' or a list like 1,2,5-7")
+        raise argparse.ArgumentTypeError(f"{text!r} is not 'all' or a list like 1,2,5-7") from None
     return sorted(set(sectors))
 
 
@@ -70,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     many.add_argument("--workers", type=int, default=os.cpu_count(), help="searches at once (default: one per CPU)")
     many.add_argument("--table", type=Path, metavar="CSV", help="default: results/sector-NN.csv")
     many.add_argument("--config", type=Path, metavar="FILE", help="settings file (default: exohunter.toml)")
-    
+
     many.add_argument("--with-tois", action="store_true", help="add every star with a TOI in the sector")
 
     hunting = commands.add_parser("hunt", help="single events in stars TESS saw in two different years")
@@ -90,13 +90,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     choosing = commands.add_parser("candidates", help="follow up a pairs table's shortlist, and write candidate files")
     choosing.add_argument("pairs_table", type=Path, metavar="PAIRS_CSV", help="the table `pairs` wrote")
-    choosing.add_argument("--out", type=Path, default=Path("candidates"), help="where the folders go (default: candidates)")
+    choosing.add_argument("--out", type=Path, default=Path("candidates"),
+                          help="where the folders go (default: candidates)")
     choosing.add_argument("--workers", type=int, default=8, help="stars at once (default: 8)")
 
     compare = commands.add_parser("compare", help="compare a survey's table with the TOI catalogue")
     compare.add_argument("table", type=Path)
     compare.add_argument("--show", type=int, default=10, help="how many new candidates to list")
-    
+
     sectors = commands.add_parser("sectors", help="list the sectors (or quarters) a star has")
     sectors.add_argument("target")
     sectors.add_argument("--mission", choices=sorted(MISSIONS), default="tess")
@@ -117,8 +118,8 @@ def run_search(args: argparse.Namespace) -> None:
         folder = write_report(result, args.report)
         print(f"Report: {folder / 'report.md'}")
     print(f"({time.perf_counter() - start:.0f} s)")
-    
-    
+
+
 def run_events(args: argparse.Namespace) -> None:
     mission = MISSIONS[args.mission]
     sectors = args.sectors or available_sectors(args.target, mission)
@@ -143,8 +144,8 @@ def run_events(args: argparse.Namespace) -> None:
               f"{e.snr:5.1f}  {verdict}")
         for note in c.notes:
             print(f"{'':43}note: {note}")
-    
-    
+
+
 def run_survey(args: argparse.Namespace) -> None:
     settings = load_settings(args.config)
     table = args.table or Path(f"results/sector-{args.sector:02d}.csv")

@@ -2,13 +2,13 @@
 
 import lightkurve as lk
 import numpy as np
+from astropy.table import Table
 from lightkurve.periodogram import BoxLeastSquaresPeriodogram
 from matplotlib.axes import Axes
-from astropy.table import Table
 
 from exohunter.fit import Fit, fit_duration_hours, model
-from exohunter.search import Candidate
 from exohunter.pixels import Neighbour
+from exohunter.search import Candidate
 from exohunter.world import HABITABLE_INNER, HABITABLE_OUTER, World
 
 
@@ -21,7 +21,7 @@ def plot_folded(ax: Axes, folded: lk.FoldedLightCurve, title: str, bin_minutes: 
     ax.set_xlabel("Hours from the middle of the transit")
     ax.set_ylabel("Normalized Flux")
     ax.set_title(title)
-    
+
 
 def plot_periodogram(ax: Axes, pg: BoxLeastSquaresPeriodogram, period: float, title: str) -> None:
     """The BLS power at every trial period, with the best period and its aliases marked."""
@@ -61,7 +61,7 @@ def plot_recovery(
     ax.set_xlabel("Period [days]")
     ax.set_ylabel("Planet radius [Earth radii]")
     ax.set_title(title)
-    
+
 
 def plot_red_noise(ax: Axes, flat: lk.LightCurve, title: str) -> None:
     """How the scatter of averages shrinks with averaging time, against the 1/sqrt(N) law."""
@@ -103,8 +103,8 @@ def plot_snr_comparison(
     ax.set_ylabel("SNR: BLS (hollow), red-noise (filled)")
     ax.legend()
     ax.set_title(title)
-    
-    
+
+
 def plot_odd_even(ax: Axes, flat: lk.LightCurve, candidate: Candidate, title: str) -> None:
     """The odd and the even transits, folded separately and averaged over 20 minutes."""
     period, t0 = candidate.period, candidate.transit_time
@@ -135,8 +135,8 @@ def plot_secondary(ax: Axes, flat: lk.LightCurve, candidate: Candidate, limit: f
     ax.set_ylabel("Normalized flux")
     ax.legend(loc="lower left")
     ax.set_title(title)
-    
-    
+
+
 def plot_pixels(ax: Axes, image: np.ndarray, tpf: lk.TessTargetPixelFile, stars: list[Neighbour],
                 source: tuple[float, float] | None, title: str) -> None:
     """A pixel image with the pipeline's aperture (white), catalogue stars (red circles, bigger
@@ -152,8 +152,8 @@ def plot_pixels(ax: Axes, image: np.ndarray, tpf: lk.TessTargetPixelFile, stars:
     ax.set_xlabel("Pixel column")
     ax.set_ylabel("Pixel row")
     ax.set_title(title)
-    
-    
+
+
 def plot_fit(ax: Axes, flat: lk.LightCurve, fit: Fit, title: str) -> None:
     """The folded transit (grey dots, red 10-minute averages), the fitted model (black), and
     below it the averaged residuals: data minus model."""
@@ -181,8 +181,8 @@ def plot_fit(ax: Axes, flat: lk.LightCurve, fit: Fit, title: str) -> None:
     ax.ticklabel_format(axis="y", useOffset=False)
     ax.set_ylabel("Normalized flux (residuals below)")
     ax.set_title(title)
-    
-    
+
+
 def plot_population(ax: Axes, archive: Table, worlds: list[World], x: str, title: str) -> None:
     """Every known planet found by its transits (grey) and ours (red stars), radius against
     `x`: "period" or "insolation"."""

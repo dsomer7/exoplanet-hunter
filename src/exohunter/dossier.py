@@ -116,7 +116,7 @@ def plot_pixels(dossier: Dossier, path: Path) -> None:
     note that there was none."""
     fig, axes = plt.subplots(1, len(dossier.events), figsize=(5 * len(dossier.events), 4.5),
                              squeeze=False)
-    for ax, (sector, event), shift in zip(axes[0], dossier.events, dossier.shifts, strict=True):
+    for ax, (sector, _), shift in zip(axes[0], dossier.events, dossier.shifts, strict=True):
         image = dossier.differences.get(sector)
         if image is None:
             ax.text(0.5, 0.5, "no pixel data", ha="center", va="center", transform=ax.transAxes)

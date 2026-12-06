@@ -1,6 +1,6 @@
 """Known planets, to check our measurements against.
 
-Values from the NASA Exoplanet Archive's "Planetary Systems Composite 
+Values from the NASA Exoplanet Archive's "Planetary Systems Composite
 Parameters" table (https://exoplanetarchive.ipac.caltech.edu), November 2026
 """
 
@@ -17,8 +17,8 @@ class KnownPlanet:
     transit_time: float         # the middle of one transit, BTJD
     duration: float             # days
     radius_earth: float         # Earth radii
-    
-    
+
+
 WASP_121_B = KnownPlanet(
     name="WASP-121 b",
     star="WASP-121",

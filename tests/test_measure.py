@@ -2,10 +2,10 @@ import numpy as np
 import pytest
 
 from exohunter.measure import (
-    find_dips, 
+    find_dips,
     fit_ephemeris,
-    predicted_transits, 
-    timing_residuals, 
+    predicted_transits,
+    timing_residuals,
     transit_depth,
 )
 from exohunter.synthetic import fake_lightcurve
@@ -36,7 +36,7 @@ def test_fit_ephemeris_copes_with_missing_transits():
     period, t0 = fit_ephemeris(times)
     assert period == pytest.approx(3.0)
     assert t0 == pytest.approx(1.0)
-    
+
 
 def test_fit_ephemeris_across_a_long_gap_needs_a_good_rough_period():
     rng = np.random.default_rng(1)
@@ -60,7 +60,7 @@ def test_timing_residuals_in_minutes():
 def test_transit_depth_of_a_box():
     lc = fake_lightcurve(depth=0.01, duration=0.1, noise=0.0005)
     assert transit_depth(lc, transit_time=7.0, duration=0.1) == pytest.approx(0.01, abs=0.0005)
-    
+
 
 def test_predicted_transits_skips_gaps_in_the_data():
     lc = fake_lightcurve(days=27, period=3.0, t0=1.0)

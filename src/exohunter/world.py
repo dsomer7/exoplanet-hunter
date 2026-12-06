@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-import numpy as np 
+import numpy as np
 
 from exohunter.fit import EARTH_A_OVER_R, Fit
 from exohunter.search import SUN_LOGG

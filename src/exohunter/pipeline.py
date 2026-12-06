@@ -10,8 +10,7 @@ from exohunter.clean import clean, flatten
 from exohunter.config import Settings
 from exohunter.data import MISSIONS, available_sectors, load_sectors
 from exohunter.fit import Fit, fit_transit
-from exohunter.search import (DURATIONS, Candidate, find_planets, period_grid, star_density,
-                              transit_mask)
+from exohunter.search import DURATIONS, Candidate, find_planets, period_grid, star_density, transit_mask
 from exohunter.vet import problems, red_noise_snr
 from exohunter.world import World, world_from_fit
 

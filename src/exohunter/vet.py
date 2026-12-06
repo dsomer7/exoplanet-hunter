@@ -42,7 +42,7 @@ def transit_depths(flat: lk.LightCurve, candidate: Candidate, shift: float = 0.0
     inside = np.abs(since) < candidate.duration / 4
     cadence = np.median(np.diff(time))
     enough = 0.5 * (candidate.duration / 2) / cadence
-    
+
     depths = {}
     for epoch in np.unique(epochs[inside]):
         this = inside & (epochs == epoch)
@@ -106,7 +106,7 @@ def max_secondary(depth: float, period: float, star_radius: float, star_logg: fl
     a_over_r = period / (np.pi * max_duration(period, star_radius, star_logg))
     reflected = 1 / a_over_r**2
     hottest = star_teff * np.sqrt(1 / a_over_r) * (2 / 3) ** (1 / 4)
-    return float(depth * (reflected + planck_ratio(hottest, star_teff)))    
+    return float(depth * (reflected + planck_ratio(hottest, star_teff)))
 
 
 def problems(flat: lk.LightCurve, candidate: Candidate) -> list[str]:

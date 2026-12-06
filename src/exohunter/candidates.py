@@ -12,7 +12,7 @@ from exohunter.events import Event, masked_flatten
 from exohunter.follow import follow_star, orbit_candidate, orbit_flat
 from exohunter.novelty import Known, index_known, load_catalogue, verdict
 from exohunter.pairs import star_density
-from exohunter.pixels import difference_image, event_shift
+from exohunter.pixels import cutout, difference_image, event_shift
 from exohunter.search import Candidate
 from exohunter.survey import read_table
 
@@ -20,7 +20,6 @@ log = logging.getLogger(__name__)
 
 MAX_PER_SECTOR = 3  # a planet with a period over 9 days transits at most 3 times in a sector
 MAX_DEPTH_PPM = 30_000  # 3%: deeper than a Jupiter in front of a small star
-CUTOUT_DIR = Path("data/tesscut")
 WORKERS = 8  # stars at once: more, and MAST's searches time out
 
 
@@ -66,8 +65,7 @@ def make_dossier(row: dict, known: dict[int, list[Known]]) -> Dossier:
     shifts, differences = [], {}
     for sector, event in pair:
         try:
-            tpf = lk.search_tesscut(f"TIC {tic}", sector=sector).download(
-                cutout_size=11, download_dir=str(CUTOUT_DIR))
+            tpf = cutout(tic, sector)
             shifts.append(event_shift(tpf, event))
             once = Candidate(1e6, event.time, event.duration, event.depth, event.snr)  # one transit
             differences[sector] = difference_image(tpf, once)[1]
@@ -102,7 +100,7 @@ def write_candidates(pairs_table: Path, out: Path, workers: int = WORKERS) -> li
     """Follow up every shortlisted star of a pairs table (its strongest pair: the one whose
     weaker event has the highest SNR), `workers` stars at a time, and write a candidate folder
     for each new one. Returns (TIC, verdict, folder or None) for each star."""
-    known = index_known(load_catalogue("tois"), load_catalogue("ctoi"), load_catalogue("ebs"), load_catalogue("planets"))
+    known = index_known(*(load_catalogue(name) for name in ("tois", "ctoi", "ebs", "planets")))
     best: dict[str, dict] = {}
     for row in shortlist(read_table(pairs_table)):
         strength = min(float(row["snr1"]), float(row["snr2"]))

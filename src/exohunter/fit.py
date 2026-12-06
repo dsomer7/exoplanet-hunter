@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import batman
 import lightkurve as lk
-import numpy as np 
+import numpy as np
 from scipy.optimize import least_squares
 
 from exohunter.search import Candidate
@@ -18,30 +18,30 @@ NAMES = ["transit_time", "period", "radius_ratio", "a_over_r", "impact", "q1", "
 @dataclass(frozen=True)
 class Fit:
     """The best fitting transit model's parameters, and their uncertainties"""
-    
+
     values: dict[str, float]
     errors: dict[str, float]
     chi2: float             # sum of squared (data - model) / error, over the measurements
     points: int
     exposure: float = 0.0   # how long each measurement's exposure lasted, in days
-    
+
     @property
     def params(self) -> list[float]:
         """The values in the order 'model' takes them."""
         return [self.values[name] for name in NAMES]
-    
+
     @property
     def density(self) -> float:
         """The star's density in Suns, from a/R and the period (Kepler's third law)."""
         return star_density_from_orbit(self.values["a_over_r"], self.values["period"])
-    
-    
+
+
     @property
     def grazing(self) -> bool:
         """True if the planet never gets fully in front of the star."""
         return self.values["impact"] > 1 - self.values["radius_ratio"]
-    
-    
+
+
 def model(time: np.ndarray, p: list[float], exposure: float = 0.0) -> np.ndarray:
     """The brightness during transits of a planet on a circular orbit, with quadratic limb
     darkening. `p` holds the parameters in the order of NAMES.
@@ -96,7 +96,7 @@ def fit_transit(flat: lk.LightCurve, candidate: Candidate, star_density: float |
     if exposure is None:
         cadence = float(np.median(np.diff(flat.time.value)))
         exposure = cadence if cadence > LONG_EXPOSURE else 0.0
-    
+
     k0 = np.sqrt(candidate.depth)
     a0 = candidate.period / (np.pi * candidate.duration)
     start = [candidate.transit_time, candidate.period, k0, a0, 0.3, 0.36, 0.3]
@@ -105,7 +105,7 @@ def fit_transit(flat: lk.LightCurve, candidate: Candidate, star_density: float |
     # BLS's box can imply an orbit no planet could have (a/R below 1.5: inside the star, nearly);
     # least_squares refuses to start outside its bounds, so start at the nearest allowed value.
     start = np.clip(start, lower, upper)
-    
+
     def residuals(p):
         if abs(p[4]) >= p[3]:   # impact parameter beyond the orbit: no transit
             return np.full(time.size + 3, 1e3)
@@ -116,7 +116,7 @@ def fit_transit(flat: lk.LightCurve, candidate: Candidate, star_density: float |
         else:
             priors.append(0.0)
         return np.concatenate([(flux - model(time, p, exposure)) / err, priors])
-        
+
     result = least_squares(residuals, start, bounds=(lower, upper), x_scale="jac")
     chi2 = float(np.sum(result.fun[: time.size] ** 2))
     dof = time.size - len(start)

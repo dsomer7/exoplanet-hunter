@@ -1,11 +1,11 @@
 """Searching a light curve for periodic transits, with Box Least Squares (BLS)."""
 
+import logging
 from dataclasses import dataclass
 
-import logging
 import lightkurve as lk
 import numpy as np
-from  lightkurve.periodogram import BoxLeastSquaresPeriodogram
+from lightkurve.periodogram import BoxLeastSquaresPeriodogram
 
 from exohunter.clean import clean, flatten
 
@@ -19,19 +19,19 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Candidate:
     """A possible planet: the best box-shaped transit a search found."""
-    
+
     period: float       # days
     transit_time: float # the middle of one transit, BTJD
     duration: float     # days
     depth: float        # fraction of the star's light
     snr: float          # depth divided by its uncertainty
-    
+
 
 def period_grid(
     baseline: float, min_period: float, max_period: float, min_duration: float, oversample: int = 3
 ) -> np.ndarray:
     """Trial periods from 'min_period' to 'max_period', each a fixed fraction longer than the last.
-    
+
     The step is chosen so that, over 'baseline' days, a period error of one step moves the last transit
     by at most 1/'oversample' of the shortest transit duration.
     """
@@ -49,7 +49,7 @@ def star_density(star_radius: float, star_logg: float) -> float:
 def max_duration(period, star_radius: float, star_logg: float):
     """The longest a transit can last, in days: a circular orbit, crossing the middle
     of the star.
-    
+
     13 hours for a one-year orbit around the Sun, scaling as (period / star density)⁽1/3).
     The density, in Suns, comes from the star's surface gravity and radius.
     Works on a single period or an array of them.
@@ -110,7 +110,7 @@ def find_planets(
 ) -> tuple[list[Candidate], list[BoxLeastSquaresPeriodogram]]:
     """Search, mask the strongest signal's transits, and search again, until the strongest signal
     left is weaker than 'min_snr'. 'lc' must be normalised and without NaNs.
-    
+
     Returns the candidates found and the periodogram of every search, including the last one, which
     found nothing strong enough. Periods from 'min_period' to 'max_period' are tried (by default,
     up to half the time the light curve covers).

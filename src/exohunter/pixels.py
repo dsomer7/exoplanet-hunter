@@ -1,6 +1,7 @@
 """Looking at the pixels: where on the sky does the light go missing?"""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import lightkurve as lk
 import numpy as np
@@ -11,6 +12,7 @@ from exohunter.events import Event
 from exohunter.search import Candidate
 
 PIXEL_ARCSEC = 21.0  # the width of a TESS pixel on the sky
+CUTOUT_DIR = Path("data/tesscut")
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,15 @@ def centroid_shift(tpf: lk.TessTargetPixelFile, candidate: Candidate) -> Shift:
     mean = np.mean(shifts, axis=0).tolist()
     error = (np.std(shifts, axis=0, ddof=1) / np.sqrt(len(shifts))).tolist()
     return Shift(*centre, *mean, *error, float(np.mean(depths)), len(shifts))
+
+
+
+def cutout(tic: int, sector: int, cache_dir: Path = CUTOUT_DIR) -> lk.TessTargetPixelFile:
+    """An 11 × 11 pixel TESScut cutout around the star in `sector`, kept in a folder of its own:
+    TESScut names each download after the second it started, so two stars fetched at the same
+    moment into one folder would write the same file, and break each other."""
+    return lk.search_tesscut(f"TIC {tic}", sector=sector).download(
+        cutout_size=11, download_dir=str(cache_dir / str(tic)))
 
 
 def event_shift(tpf: lk.TessTargetPixelFile, event: Event) -> Shift:

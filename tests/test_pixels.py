@@ -121,3 +121,19 @@ def test_a_cutout_s_background_is_taken_away():
         return mask
     cutout.create_threshold_mask = threshold_mask
     assert event_shift(cutout, ONE_DIP).depth == pytest.approx(0.01, rel=0.1)
+
+
+def test_each_star_s_cutouts_go_in_its_own_folder(tmp_path, monkeypatch):
+    # TESScut names its download after the second it started: two stars fetched at once, in one
+    # folder, would write the same file. One folder per star, and they never meet.
+    from exohunter.pixels import cutout
+    folders = []
+
+    class Found:
+        def download(self, cutout_size, download_dir):
+            folders.append(download_dir)
+            return "pixels"
+    monkeypatch.setattr("exohunter.pixels.lk.search_tesscut", lambda target, sector: Found())
+    assert cutout(155657159, 14, tmp_path) == "pixels"
+    cutout(20920160, 14, tmp_path)
+    assert folders == [str(tmp_path / "155657159"), str(tmp_path / "20920160")]

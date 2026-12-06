@@ -7,12 +7,10 @@ import warnings
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
-import lightkurve as lk
-
 from exohunter.events import Event
 from exohunter.follow import follow_star
 from exohunter.novelty import index_known, load_catalogue, verdict
-from exohunter.pixels import event_shift
+from exohunter.pixels import cutout, event_shift
 from exohunter.survey import read_table
 from exohunter.vet import EARTH_RADII_PER_SUN
 
@@ -87,8 +85,7 @@ def follow_up(row: dict, known: list) -> str:
 
     for n, sector in ((0, int(row["sector1"])), (1, int(row["sector2"]))):
         try:
-            tpf = lk.search_tesscut(f"TIC {tic}", sector=sector).download(
-                cutout_size=11, download_dir="data/tesscut")
+            tpf = cutout(tic, sector)
             shift = event_shift(tpf, pair[n])
         except Exception as error:  # a cutout that won't download, or too little data
             lines.append(f"  pixels, sector {sector}: {type(error).__name__}: {error}")
@@ -105,7 +102,7 @@ def follow_up(row: dict, known: list) -> str:
 def main() -> None:
     table = sys.argv[1] if len(sys.argv) > 1 else "results/pairs-14-40.csv"
     chosen = shortlist(read_table(table))
-    known = index_known(load_catalogue("tois"), load_catalogue("ctoi"), load_catalogue("ebs"), load_catalogue("planets"))
+    known = index_known(*(load_catalogue(name) for name in ("tois", "ctoi", "ebs", "planets")))
     print(f"{len(chosen)} pairs on {len({r['tic'] for r in chosen})} stars with at most {MAX_PER_SECTOR} "
           f"events in a sector, both events under {MAX_DEPTH_PPM} ppm")
     rows = sorted(strongest(chosen), key=lambda r: int(r["tic"]))

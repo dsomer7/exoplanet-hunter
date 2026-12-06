@@ -3,6 +3,8 @@ name = "exohunter"
 version = "0.1.0"
 description = "Find exoplanets in NASA TESS and Kepler light curves"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "David Ferreira", email = "85129943+dsomer7@users.noreply.github.com" }
 ]
@@ -25,8 +27,22 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore:.*oktopus"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B905"]  # zip() without strict=: most zips here pair lists built to the same length
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_hunt.py" = ["E501"]  # MAST's download lines, copied as they are
+
+[project.urls]
+Repository = "https://github.com/dsomer7/exoplanet-hunter"

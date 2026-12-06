@@ -69,8 +69,8 @@ def test_a_search_that_would_take_hours_is_refused():
     settings = Settings(max_trial_periods=trial_periods(lc, Settings()) - 1)
     with pytest.raises(ValueError, match="trial periods"):
         analyse_lightcurve(lc, "Fake Star", settings)
-        
-        
+
+
 def test_the_events_command_lists_single_dips(monkeypatch, capsys):
     def fake_sector(target, sector, mission, quality_bitmask="default"):
         lc = fake_lightcurve(depth=0.0, noise=0.001, seed=sector)

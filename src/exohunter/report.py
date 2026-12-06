@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
@@ -47,7 +47,7 @@ def to_dict(result: Result) -> dict:
         "star": result.star,
         "settings": asdict(result.settings),
         "exohunter_version": version("exohunter"),
-        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "candidates": [
             {
                 "number": f.number,

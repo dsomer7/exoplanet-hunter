@@ -2,11 +2,13 @@ import lightkurve as lk
 import numpy as np
 import pytest
 
+from exohunter import pairs as pairs_module
 from exohunter.events import Event
 from exohunter.pairs import (
     aliases,
     pair_events,
     period_from_duration,
+    periods_ruled_out,
     ruled_out,
     same_transit,
 )
@@ -56,6 +58,26 @@ def test_a_shallower_transit_where_one_is_predicted_does_not_rule_the_period_out
     flat = three_visits(5.0, 705.0)
     flat.flux = flat.flux * box_model(flat.time.value, 10_000.0, 1055.0, 0.0008, 0.25)
     assert not ruled_out(350.0, first, flat, [5.0, 705.0])
+
+
+def test_every_period_of_a_pair_at_once():
+    # Days 5 and 705 seen, data again from 1040 to 1067: of the 1400 periods down to half a day,
+    # only 700 divided by an odd number puts no transit where TESS was looking.
+    first = Event(5.0, 0.25, 0.002, 30.0, 180)
+    periods = aliases(5.0, 705.0, 0.5)
+    ruled = periods_ruled_out(periods, first, three_visits(5.0, 705.0), [5.0, 705.0])
+    assert len(ruled) == 1400
+    assert [p for p, r in zip(periods, ruled) if not r] == pytest.approx([700 / n for n in range(1, 24, 2)])
+
+
+def test_the_noise_is_measured_once_for_every_period_of_a_pair(monkeypatch):
+    # It doesn't depend on the period: measured again for each of thousands, it took most of the time.
+    calls = []
+    measure = pairs_module.red_noise
+    monkeypatch.setattr(pairs_module, "red_noise", lambda *args: calls.append(args) or measure(*args))
+    first = Event(5.0, 0.25, 0.002, 30.0, 180)
+    periods_ruled_out(aliases(5.0, 705.0, 0.5), first, three_visits(5.0, 705.0), [5.0, 705.0])
+    assert len(calls) == 1
 
 
 def test_two_matching_events_make_a_pair():

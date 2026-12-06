@@ -8,7 +8,7 @@ def find_dips(
     lc: lk.LightCurve, threshold: float, max_gap: float = 0.1, min_points: int = 5
 ) -> np.ndarray:
     """The middle times of the dips in a normalised light curve.
-    
+
     A dip is a group of at least 'min_points' measurements below 1- threshold, with no
     more than 'max_gap' days between one and the next.
     """
@@ -37,7 +37,7 @@ def fit_ephemeris(
 
 def transit_depth(lc: lk.LightCurve, transit_time: float, duration: float) -> float:
     """The fraction of the star's light blocked in the transit at 'transit_time'.
-    
+
     Compares the middle half of the transit, where the bottom is flat, with the light
     just before and after it.
     """

@@ -12,13 +12,13 @@ CACHE_DIR = Path("data")
 @dataclass(frozen=True)
 class Mission:
     """How to ask the archive for one telescope's light curves."""
-    
+
     name: str       # as the archive calls it
     author: str     # the pipeline that made the light curves
     exptime: int    # seconds per measurement
     unit: str       # what an observing block is called: "sector" or "quarter"
     letter: str     # its letter in cache file names
-    
+
 
 TESS = Mission(name="TESS", author="SPOC", exptime=120, unit="sector", letter="s")
 KEPLER = Mission(name="Kepler", author="Kepler", exptime=1800, unit="quarter", letter="q")
@@ -71,12 +71,12 @@ def load_pixels(target: str, sector: int, cache_dir: Path = CACHE_DIR) -> lk.Tes
         )
         if len(results) == 0:
             raise LookupError(f"no TESS 2-minute pixel file of {target!r} in sector {sector}")
-        
+
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
             downloaded = results[0].download(download_dir=tmp)
             shutil.copy(downloaded.path, path)
-            
+
     return lk.read(path)
 
 
